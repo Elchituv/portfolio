@@ -1,5 +1,10 @@
 # Coffee Cart Conversion — Did a Cheerful Sign Sell More Coffee?
 
+## Project infographic
+
+![Coffee Cart Conversion project infographic](../../assets/portfolio/coffee-infographic.png)
+
+
 > A before/after experiment on a campus coffee cart: measure whether a friendlier sign converted more passers-by into buyers, and what that is worth in dollars.
 
 ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)

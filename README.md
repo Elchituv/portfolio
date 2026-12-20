@@ -34,18 +34,53 @@ Let's connect on [LinkedIn](https://www.linkedin.com/in/elchanan-achituv-data-dr
 
 ```
 portfolio/
-├── AI Builder/       → AI automations, LLM pipelines, agents   (coming soon)
-├── BI Developer/     → dashboards and finance projects: sales and service, cost of credit, promotions
-└── Data Analyst/     → analysis projects: experiments, data-quality audits
+├── AI Builder/       → AI automations, LLM pipelines, agents
+├── BI Developer/     → dashboards and BI projects
+│   └── Finance/      → borrowing costs and promotions
+└── Data Analyst/     → experiments, audits and finance projects
 ```
+
+## Project gallery
+
+Open a cover to see the project and its infographic.
+
+[![AI Lead Triage cover](assets/portfolio/lead-cover.png)](AI%20Builder/n8n-lead-triage/)
+
+**[AI Lead Triage](AI%20Builder/n8n-lead-triage/)** · When should a person review a lead?
+
+[![Coffee Cart Conversion cover](assets/portfolio/coffee-cover.png)](Data%20Analyst/Coffee-Cart-AB-Test/)
+
+**[Coffee Cart Conversion](Data%20Analyst/Coffee-Cart-AB-Test/)** · Did a friendlier sign sell more coffee?
+
+[![Colony Arrival Logs Audit cover](assets/portfolio/colony-cover.png)](Data%20Analyst/Colony-Arrival-Logs-Audit/)
+
+**[Colony Arrival Logs Audit](Data%20Analyst/Colony-Arrival-Logs-Audit/)** · Who arrived before the colony opened?
+
+[![VetNet Data Quality Audit cover](assets/portfolio/vet-cover.png)](Data%20Analyst/VetNet-Data-Quality-Audit/)
+
+**[VetNet Data Quality Audit](Data%20Analyst/VetNet-Data-Quality-Audit/)** · Can four clinics trust one database?
+
+[![PharmaDist Sales & Delivery cover](assets/portfolio/pharma-cover.png)](BI%20Developer/PharmaDist-Sales-Delivery/)
+
+**[PharmaDist Sales & Delivery](BI%20Developer/PharmaDist-Sales-Delivery/)** · Sales grew. Did service keep up?
+
+[![Grocery Basket Analysis cover](assets/portfolio/grocery-cover.png)](Data%20Analyst/Grocery-Basket-Analysis/)
+
+**[Grocery Basket Analysis](Data%20Analyst/Grocery-Basket-Analysis/)** · What belongs in a bundle?
+
+[![Loan Amortization Calculator cover](assets/portfolio/loan-cover.png)](Data%20Analyst/Loan-Amortization-Calculator/)
+
+**[Loan Amortization Calculator](Data%20Analyst/Loan-Amortization-Calculator/)** · What does six months of grace cost?
+
+[Explore Finance](BI%20Developer/Finance/)
 
 ## Featured projects
 
 | Project | Question | Stack | Result |
 |---|---|---|---|
 | [Coffee Cart Conversion](Data%20Analyst/Coffee-Cart-AB-Test/) | Did a cheerful sign sell more coffee? | Python · statsmodels | +10.5 pp conversion, p < 0.001, ≈ $42 extra revenue/day |
-| [Grocery Basket Analysis](BI%20Developer/Grocery-Basket-Analysis/) | Which products should be bundled, and for whom? | Python · pandas | Lift-based bundles, RFM segments, promo evaluation |
-| [Loan Amortization Calculator](BI%20Developer/Loan-Amortization-Calculator/) | What does a loan — and its grace period — really cost? | Python · SQLite | Full Spitzer schedules stored and summarised in SQL |
+| [Grocery Basket Analysis](Data%20Analyst/Grocery-Basket-Analysis/) | Which products should be bundled, and for whom? | Python · pandas | Lift-based bundles, RFM segments, promo evaluation |
+| [Loan Amortization Calculator](Data%20Analyst/Loan-Amortization-Calculator/) | What does a loan — and its grace period — really cost? | Python · SQLite | Full Spitzer schedules stored and summarised in SQL |
 | [PharmaDist — Sales & Delivery Performance](BI%20Developer/PharmaDist-Sales-Delivery/) | Sales are growing, but is service keeping up? | Power BI · DAX · SQL | OTIF 73% vs an 80% target; two separate problems found: incomplete orders and late deliveries |
 | [VetNet Data Quality Audit](Data%20Analyst/VetNet-Data-Quality-Audit/) | Can a merged four-clinic database be trusted? | PostgreSQL | Generic column profiling + audit framework |
 | [Colony Arrival Logs Audit](Data%20Analyst/Colony-Arrival-Logs-Audit/) | Are there impossible records in a registry? | PostgreSQL | 19 / 503 anomalies found, schema constraint added |

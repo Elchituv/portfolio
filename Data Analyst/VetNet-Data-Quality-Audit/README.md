@@ -1,5 +1,10 @@
 # VetNet Audit — Data Quality Audit of a Merged Clinic Database
 
+## Project infographic
+
+![VetNet Data Quality Audit project infographic](../../assets/portfolio/vet-infographic.png)
+
+
 > Four veterinary clinics merged into one shared database — and discovered it badly needs cleaning. The job: audit the data before anyone builds reports on it.
 
 ![SQL](https://img.shields.io/badge/SQL-PostgreSQL-4169E1?logo=postgresql&logoColor=white)

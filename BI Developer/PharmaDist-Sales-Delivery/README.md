@@ -1,5 +1,10 @@
 # PharmaDist — Sales & Delivery Performance (ERP)
 
+## Project infographic
+
+![PharmaDist Sales & Delivery project infographic](../../assets/portfolio/pharma-infographic.png)
+
+
 > Sales are growing, but is service keeping up? A one-page Power BI report for a pharmaceutical distributor that finds where orders arrive late or incomplete, and why.
 
 ![Power BI](https://img.shields.io/badge/Power%20BI-Power%20Query%20%C2%B7%20DAX-F2C811?logo=powerbi&logoColor=black)

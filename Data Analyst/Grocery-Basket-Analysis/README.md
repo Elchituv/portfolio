@@ -2,7 +2,7 @@
 
 ## Project infographic
 
-![Grocery Basket Analysis project infographic](../../assets/portfolio/grocery-infographic.png)
+![Grocery Basket Analysis project infographic](infographic.png)
 
 
 > Clean messy grocery-marketplace orders, uncover which products are bought together, and turn that into targeted promotion recommendations.

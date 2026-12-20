@@ -1,2 +1,4 @@
-# Show the repo language as Python (notebooks are counted but not used for detection)
+# Count SQL files as SQL in the language bar (GitHub hides SQL by default)
+*.sql linguist-language=SQL linguist-detectable=true
+# Notebooks are not counted in the language bar
 *.ipynb linguist-detectable=false

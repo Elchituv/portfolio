@@ -2,7 +2,7 @@
 
 ## Project infographic
 
-![Loan Amortization Calculator project infographic](../../assets/portfolio/loan-infographic.png)
+![Loan Amortization Calculator project infographic](infographic.png)
 
 
 > How much do you pay each month on a loan, how much of it is interest vs. principal, and what does a grace period really cost?

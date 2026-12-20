@@ -2,7 +2,7 @@
 
 ## Project infographic
 
-![AI Lead Triage project infographic](../../assets/portfolio/lead-infographic.png)
+![AI Lead Triage project infographic](infographic.png)
 
 
 Inbound B2B leads are classified by an LLM, deduplicated, logged and routed. When the model isn't sure, a human approves first. When anything breaks, an alert goes out.

@@ -2,7 +2,7 @@
 
 ## Project infographic
 
-![PharmaDist Sales & Delivery project infographic](../../assets/portfolio/pharma-infographic.png)
+![PharmaDist Sales & Delivery project infographic](infographic.png)
 
 
 > Sales are growing, but is service keeping up? A one-page Power BI report for a pharmaceutical distributor that finds where orders arrive late or incomplete, and why.

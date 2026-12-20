@@ -2,7 +2,7 @@
 
 ## Project infographic
 
-![Coffee Cart Conversion project infographic](../../assets/portfolio/coffee-infographic.png)
+![Coffee Cart Conversion project infographic](infographic.png)
 
 
 > A before/after experiment on a campus coffee cart: measure whether a friendlier sign converted more passers-by into buyers, and what that is worth in dollars.

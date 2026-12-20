@@ -2,7 +2,7 @@
 
 ## Project infographic
 
-![VetNet Data Quality Audit project infographic](../../assets/portfolio/vet-infographic.png)
+![VetNet Data Quality Audit project infographic](infographic.png)
 
 
 > Four veterinary clinics merged into one shared database — and discovered it badly needs cleaning. The job: audit the data before anyone builds reports on it.

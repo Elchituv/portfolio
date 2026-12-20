@@ -2,7 +2,7 @@
 
 ## Project infographic
 
-![Colony Arrival Logs Audit project infographic](../../assets/portfolio/colony-infographic.png)
+![Colony Arrival Logs Audit project infographic](infographic.png)
 
 
 > A space colony's registry of active residents contains people who arrived before the planet was open — and people who haven't arrived yet. Find every impossible record, explain it, and stop it from happening again.

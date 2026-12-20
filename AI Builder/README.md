@@ -9,7 +9,7 @@ Projects that use AI to automate real work: workflow automation, LLM-powered dat
 
 ## Projects
 
-🚧 *Coming soon — projects will be added here as they are completed.*
+- [AI Lead Triage](n8n-lead-triage/): an n8n demo that classifies inbound leads and sends uncertain cases to human review.
 
 Each project will follow the same structure as the rest of this portfolio: the problem, the data, the solution process, results, and lessons learned.
 

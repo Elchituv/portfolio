@@ -62,6 +62,7 @@ A small static app, in Hebrew and right-to-left, that reads and writes that Shee
 ## Data
 - One Google Sheet, private to its owner. Tabs: Board, Set aside, Interviews, Tailored CVs, Contacts, Gaps, Study plan, Golden set, plus run logs.
 - Columns are read by header name, so the agents can add columns without breaking the app; a feature whose column doesn't exist yet stays hidden.
+- Each job gets a stable job ID from the agents, which joins the Board to its contacts and tailored CV even when rows move between runs.
 - No data, IDs or personal details are in this repository. The Sheet ID and the OAuth client ID come from environment variables at build time.
 
 ## Evaluation

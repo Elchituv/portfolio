@@ -12,7 +12,8 @@ const VIEWS=[['board','לוח המשרות','board'],['tailored-cvs','קורות
 const OLD={gaps:'skill-gaps',contacts:'board',inbox:'board',activity:'board'};
 const STAGES=['Not sent','Sent','Phone interview','HR interview','Professional interview','Test','Professional interview 2'];
 const STAGES_HE=['לא נשלח','נשלח','ראיון טלפוני','ראיון HR','ראיון מקצועי','מבחן','ראיון מקצועי 2'];
-const VERDICT=[[/^ready/i,'מוכן לשליחה','ok'],[/no change/i,'אין צורך בשינוי','ok'],[/needs your/i,'צריך את התשובה שלך','hot'],[/don.?t send/i,'לא לשלוח','hot'],[/not tailored/i,'לא הותאם',''],[/cv to build/i,'ממתין לבנייה','']];
+const VERDICT=[[/^ready|^מוכן/i,'מוכן לשליחה','ok'],[/no change|אין צורך/i,'אין צורך בשינוי','ok'],[/needs your|צריך את/i,'צריך את התשובה שלך','hot'],[/don.?t send|לא לשלוח/i,'לא לשלוח','hot'],[/not tailored|לא הותאם/i,'לא הותאם',''],[/cv to build|ממתין לבנייה/i,'ממתין לבנייה','']];
+const NOCHANGE=/no change|אין צורך/i,DONTSEND=/don.?t send|לא לשלוח/i,CLOSED=/closed|סגור/i,READY=/^ready|^מוכן|no change|אין צורך/i;
 const TAGS=['מתאים לי','גבולי','לא מתאים','מעניין אותי','רחוק מדי','בכיר מדי','חסר לי כלי'];
 const KEY='jobboard.v1';
 const $=i=>document.getElementById(i);
@@ -41,6 +42,7 @@ const rangeOf=k=>`${qt(SHEET[k])}!A1:${LAST[k]}`;
 const tone=p=>p==null?'':p<=33?'t-red':p<=66?'t-amber':'t-green';
 const stageTone=i=>{const f=i/(STAGES.length-1);return f<=1/3+1e-9?'t-red':f<=2/3+1e-9?'t-amber':'t-green'};
 const host=u=>{try{return new URL(u).hostname.toLowerCase()}catch(e){return ''}};
+const pathOf=u=>{try{return new URL(String(u).trim()).pathname}catch(e){return ''}};
 const isLinkedIn=u=>https(u)&&/(^|\.)linkedin\.com$/.test(host(u));
 const isYouTube=u=>https(u)&&/(^|\.)(youtube\.com|youtu\.be)$/.test(host(u));
 const aBtn=(u,label,cls='go')=>https(u)?`<a class="btn ${cls}" href="${esc(String(u).trim())}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:'';
@@ -105,7 +107,7 @@ function jobs(){
       lvl:col(o,'Level')||level(role),fams:fams(role),match:num(col(o,'Match')),
       met:col(o,'Must-haves met'),must:col(o,'Must-haves in','Must-haves'),cv:col(o,'Best CV'),
       letter:col(o,'Best cover'),gap:col(o,'Gap'),link:col(o,'Job link'),source:col(o,'Source'),
-      li:col(o,'LinkedIn job'),coli:col(o,'Company LinkedIn'),
+      li:col(o,'LinkedIn job'),coli:col(o,'Company LinkedIn'),id:col(o,'Job ID'),
       found:col(o,'Date found'),checked:col(o,'Last checked'),status,si,known:sIdx(status)>=0,next:col(o,'Next step'),
       follow:col(o,'Follow-up'),close,closed:!!close,removed:/^remove/i.test(col(o,'Remove'))};
   });
@@ -122,35 +124,36 @@ function liCo(company,u){
   return c?['https://www.linkedin.com/search/results/companies/?keywords='+encodeURIComponent(c),'חיפוש החברה בלינקדאין']:['',''];
 }
 function contacts(){
-  return (D.contacts||[]).map(o=>({r:o._r,company:col(o,'Company'),name:col(o,'Name'),role:col(o,'Their role'),
-    about:col(o,'About them'),how:col(o,'How you know'),profile:col(o,'Profile link'),job:col(o,'Job on Board'),
-    sent:col(o,'Sent by you'),before:col(o,'Contacted before'),type:col(o,'Contact type'),link:col(o,'Job link'),apply:col(o,'Best way to apply')}));
+  return (D.contacts||[]).map(o=>({r:o._r,id:col(o,'Job ID'),company:col(o,'Company'),name:col(o,'Name'),role:col(o,'Their role'),
+    about:col(o,'About them'),how:col(o,'How you know'),profile:col(o,'Profile link'),
+    sent:col(o,'Sent by you'),before:col(o,'Contacted before'),type:col(o,'Kind','Contact type'),link:col(o,'Job link'),apply:col(o,'Best way to apply')}));
 }
 const known=c=>c.name&&!/^not found/i.test(c.name);
 function contacted(c){
-  if(c.before)return /^(yes|y|true|כן)/i.test(c.before);
-  return /^true$/i.test(c.sent)||/been in touch/i.test(c.type);
+  if(c.before)return /^\s*(yes|y|true|כן)/i.test(c.before);
+  return /^true$/i.test(c.sent)||/been in touch|know them/i.test(c.type);
 }
+const contactNote=c=>String(c.before||'').replace(/^\s*(yes|no|y|n|true|false|כן|לא)\s*[:,.\-–]?\s*/i,'').trim();
 function peopleFor(j){
-  const L=norm(j.link),C=norm(j.company);
-  return contacts().filter(c=>(L&&norm(c.link)===L)||(!norm(c.link)&&C&&norm(c.company)===C));
+  const I=norm(j.id),L=norm(j.link),C=norm(j.company);
+  return contacts().filter(c=>I&&norm(c.id)?norm(c.id)===I:(L&&norm(c.link)===L)||(!norm(c.link)&&C&&norm(c.company)===C));
 }
 function interviews(){
   return (D.iv||[]).map(o=>({r:o._r,company:col(o,'Company'),role:col(o,'Role'),applied:col(o,'Applied'),found:col(o,'Found in'),
     stage:col(o,'Stage'),open:col(o,'Open or closed'),news:col(o,'Last news'),next:col(o,'Next step'),prep:col(o,'Interview prep'),
-    people:col(o,'People'),fs:col(o,'Failures'),ask:col(o,'Confirm with you'),checked:col(o,'Last checked'),removed:flagged(col(o,'Remove'))}));
+    people:col(o,'People'),fs:col(o,'Failures'),ask:col(o,'Confirm with you'),checked:col(o,'Last checked'),removed:flagged(col(o,'Remove'))})).map(x=>({...x,closed:CLOSED.test(x.open)}));
 }
 function tcvs(){
   return (D.tcv||[]).map(o=>({r:o._r,date:col(o,'Date'),company:col(o,'Company'),role:col(o,'Role'),link:col(o,'Job link'),tag:col(o,'Tag'),base:col(o,'Base CV'),
     match:col(o,'Match after'),file:col(o,'Tailored CV'),verdict:col(o,'QA verdict'),changed:col(o,'What the Resume','What changed'),note:col(o,'QA note'),
-    ad:col(o,'Ad checked'),reply:col(o,'Your reply'),removed:flagged(col(o,'Remove'))}));
+    ad:col(o,'Ad checked'),reply:col(o,'Your reply'),id:col(o,'Job ID'),removed:flagged(col(o,'Remove'))}));
 }
 function sentKeys(){
   const s=new Set();
-  jobs().filter(j=>j.si>=1).forEach(j=>{s.add('k:'+jobKey(j.company,j.role));if(j.link)s.add('l:'+norm(j.link))});
+  jobs().filter(j=>j.si>=1).forEach(j=>{s.add('k:'+jobKey(j.company,j.role));if(j.link)s.add('l:'+norm(j.link));if(j.id)s.add('i:'+norm(j.id))});
   return s;
 }
-function tcvVisible(){const s=sentKeys();return tcvs().filter(x=>!x.removed&&!s.has('k:'+jobKey(x.company,x.role))&&!(x.link&&s.has('l:'+norm(x.link))))}
+function tcvVisible(){const s=sentKeys();return tcvs().filter(x=>!x.removed&&!(x.id&&s.has('i:'+norm(x.id)))&&!s.has('k:'+jobKey(x.company,x.role))&&!(x.link&&s.has('l:'+norm(x.link))))}
 const verdict=v=>{for(const [re,he,c] of VERDICT)if(re.test(v||''))return [he,c];return [v||'לא נבדק','']};
 function aside(){
   return (D.aside||[]).map(o=>({r:o._r,company:col(o,'Company'),role:col(o,'Role'),loc:col(o,'Location'),match:num(col(o,'Match')),
@@ -158,7 +161,7 @@ function aside(){
 }
 function asideTop(){return aside().sort((a,b)=>(b.match??-1)-(a.match??-1)).slice(0,10)}
 function gaps(){
-  return (D.gaps||[]).map(o=>({rank:num(col(o,'Rank')),week:col(o,'Week of'),name:col(o,'Gap'),text:col(o,'The gap (up','The gap ('),why:col(o,'Why now'),
+  return (D.gaps||[]).map(o=>({rank:num(col(o,'Rank')),week:col(o,'Week of','Updated'),name:col(o,'Gap'),text:col(o,'The gap (up','The gap ('),why:col(o,'Why now'),
     prog:num(col(o,'Progress (%)','Progress'))})).filter(x=>x.name).sort((a,b)=>(a.rank??999)-(b.rank??999)).slice(0,10);
 }
 function minMatch(){
@@ -181,13 +184,14 @@ function studyData(){
   else{const seen=new Map();sessions.forEach(x=>{if(x.sprint&&!seen.has(x.sprint))seen.set(x.sprint,{name:x.sprint,gap:x.gap,prog:null})});sprints=[...seen.values()]}
   return{sessions,sprints:sprints.slice(0,5)};
 }
-const isDone=s=>/^(done|light)/i.test(s||'');
+const isDone=s=>/^(done|light|בוצע|חלקי)/i.test(s||'');
+const doneWeight=s=>/^(done|בוצע)/i.test(s||'')?1:/^(light|חלקי)/i.test(s||'')?.5:0;
 function material(){
   const m={};(D.material||[]).forEach(o=>{const n=col(o,'#');if(n)m[n]={text:col(o,'Learning material'),test:col(o,'Test'),answers:col(o,'Answers'),more:col(o,'More sources')}});return m;
 }
 function golden(){
   return (D.golden||[]).map(o=>({r:o._r,n:col(o,'#'),company:col(o,'Company'),role:col(o,'Role'),track:col(o,'Track'),level:col(o,'Level'),loc:col(o,'Location'),
-    link:col(o,'Job link'),asks:col(o,'What the ad asks'),score:col(o,'Your score'),note:col(o,'Your note'),tags:col(o,'Your tags'),sys:col(o,'System score')}));
+    link:col(o,'Job link'),asks:col(o,'What the ad asks'),score:col(o,'Your score'),note:col(o,'Your note'),tags:col(o,'Your tags'),sys:col(o,'System score'),swap:col(o,'Better example')}));
 }
 
 /* ---------- state ---------- */
@@ -198,9 +202,9 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function renderBand(){
   const js=jobs().filter(j=>!j.removed),loaded=!!D.board;
   const live=js.filter(j=>!j.closed);
-  const ivs=interviews().filter(x=>!x.removed&&!/closed/i.test(x.open));
+  const ivs=interviews().filter(x=>!x.removed&&!x.closed);
   const inIv=new Set(live.filter(j=>j.si>=2).map(j=>jobKey(j.company,j.role)));ivs.forEach(x=>inIv.add(jobKey(x.company,x.role)));
-  const ready=tcvVisible().filter(x=>/^ready|no change/i.test(x.verdict)).length;
+  const ready=tcvVisible().filter(x=>READY.test(x.verdict)).length;
   const steps=[['בלוח',live.length],['קו״ח מוכנים',ready],['נשלחו',js.filter(j=>j.si>=1).length],['בתהליך ראיונות',inIv.size]];
   const due=js.filter(isDue).length;
   $('funnel').innerHTML=steps.map(([l,n])=>`<li><b>${loaded?n:'–'}</b><span>${l}</span></li>`).join('')+(due?`<li class="hot"><b>${due}</b><span>מעקב להיום</span></li>`:'');
@@ -213,7 +217,7 @@ function renderBand(){
 function tabCount(k){
   if(!D[k])return '';
   if(k==='board')return jobs().filter(j=>!j.removed&&!j.closed).length;
-  if(k==='iv')return interviews().filter(x=>!x.removed&&!/closed/i.test(x.open)).length;
+  if(k==='iv')return interviews().filter(x=>!x.removed&&!x.closed).length;
   if(k==='tcv')return tcvVisible().length;
   if(k==='aside')return asideTop().length;
   if(k==='gaps')return gaps().length;
@@ -297,10 +301,11 @@ function removeArea(id,removed,question,doneText,yesLabel,btnLabel){
   if(BUSY[id]==='confirm')return confirmBox(id,question,yesLabel);
   return `${busyNote(id)}<div class="row"><button type="button" class="warn" data-act="ask" data-id="${esc(id)}">${esc(btnLabel)}</button></div>`;
 }
+const routeId=j=>/^[A-Za-z][A-Za-z0-9]*$/.test(j.id||'')?j.id:String(j.r);
 function jobLinks(j){
   const [lu,ll]=liJob(j),[cu,cl]=liCo(j.company,j.coli);
   const n=peopleFor(j).filter(known).length;
-  return `<div class="links">${aBtn(j.link,'המודעה')}${aBtn(lu,ll)}${aBtn(cu,cl)}<a class="btn pop" href="#job-${j.r}">אנשי קשר${n?` (${n})`:''}</a></div>`;
+  return `<div class="links">${aBtn(j.link,'המודעה')}${aBtn(lu,ll)}${aBtn(cu,cl)}<a class="btn pop" href="#job-${esc(routeId(j))}">אנשי קשר${n?` (${n})`:''}</a></div>`;
 }
 function strip(j){
   const id=`board:${j.r}:Remove`;
@@ -352,7 +357,7 @@ function renderBoard(){
 }
 function renderJob(){
   const el=$('v-job');
-  const j=jobs().find(x=>x.r===S.job);
+  const j=jobs().find(x=>routeId(x)===String(S.job));
   if(!D.board){el.innerHTML='<p class="empty">קורא…</p>';return}
   if(!j){el.innerHTML='<a class="btn back" href="#board">חזרה ללוח</a><p class="empty">המשרה הזו כבר לא נמצאת בלוח.</p>';return}
   const all=peopleFor(j),ppl=all.filter(known),apply=all.find(c=>c.apply)?.apply;
@@ -367,7 +372,7 @@ ${ppl.length?`<div class="people">${ppl.map(c=>`<article class="card person">
 <h3 dir="auto">${esc(c.name)}</h3>
 ${c.role?`<p dir="auto"><b>מקצוע:</b> <bdi>${esc(c.role)}</bdi></p>`:''}
 ${(c.about||c.how)?`<p dir="auto">${esc(c.about||c.how)}</p>`:''}
-<p>קשר קודם: ${contacted(c)?'<span class="yes">כן, כבר הייתם בקשר</span>':'<span class="no">עוד לא</span>'}</p>
+<p>קשר קודם: ${contacted(c)?'<span class="yes">כן</span>':'<span class="no">עוד לא</span>'}${contactNote(c)?` · <bdi>${esc(contactNote(c))}</bdi>`:''}</p>
 ${isLinkedIn(c.profile)?`<div class="row">${aBtn(c.profile,'הפרופיל בלינקדאין')}</div>`:''}
 </article>`).join('')}</div>`:'<p class="empty">עוד לא נמצאו אנשי קשר למשרה הזו.</p>'}`;
 }
@@ -375,9 +380,9 @@ function renderTcv(){
   const el=$('tcvList');
   if(!D.tcv){el.innerHTML='<p class="empty">קורא…</p>';return}
   const canRm=has('tcv','Remove'),canReply=has('tcv','Your reply');
-  const l=tcvVisible().sort((a,b)=>(/don/i.test(a.verdict))-(/don/i.test(b.verdict))||(b.date||'').localeCompare(a.date||''));
-  el.innerHTML=l.length?l.map(x=>{const [vh,vc]=verdict(x.verdict),nochange=/no change/i.test(x.verdict);const id=`tcv:${x.r}:Remove`,rid=`tcv:${x.r}:Your reply`;
-  return `<article class="job${vc==='hot'&&/don/i.test(x.verdict)?' dim':''}">
+  const l=tcvVisible().sort((a,b)=>DONTSEND.test(a.verdict)-DONTSEND.test(b.verdict)||(b.date||'').localeCompare(a.date||''));
+  el.innerHTML=l.length?l.map(x=>{const [vh,vc]=verdict(x.verdict),nochange=NOCHANGE.test(x.verdict);const id=`tcv:${x.r}:Remove`,rid=`tcv:${x.r}:Your reply`;
+  return `<article class="job${DONTSEND.test(x.verdict)?' dim':''}">
 <div class="jh"><div><div class="tags"><span class="chip ${vc}">${esc(vh)}</span>${x.match?`<span class="small">התאמה אחרי הבדיקה: ${esc(ofHe(x.match))}</span>`:''}</div>
 <h3 dir="auto">${esc(x.role)}</h3><p class="co" dir="auto">${esc(x.company)}</p>${x.base?`<p class="meta">נבנה מתוך: <bdi>${esc(x.base)}</bdi></p>`:''}</div>
 <div></div>
@@ -404,8 +409,8 @@ function renderIv(){
   const el=$('ivList');
   if(!D.iv){el.innerHTML='<p class="empty">קורא…</p>';return}
   const canRm=has('iv','Remove');
-  const l=interviews().filter(x=>!x.removed||BUSY[`iv:${x.r}:Remove`]).sort((a,b)=>(/closed/i.test(a.open))-(/closed/i.test(b.open))||Math.max(0,sIdx(b.stage))-Math.max(0,sIdx(a.stage)));
-  el.innerHTML=l.length?l.map(x=>{const si=Math.max(0,sIdx(x.stage)),closed=/closed/i.test(x.open),id=`iv:${x.r}:Remove`;
+  const l=interviews().filter(x=>!x.removed||BUSY[`iv:${x.r}:Remove`]).sort((a,b)=>a.closed-b.closed||Math.max(0,sIdx(b.stage))-Math.max(0,sIdx(a.stage)));
+  el.innerHTML=l.length?l.map(x=>{const si=Math.max(0,sIdx(x.stage)),closed=x.closed,id=`iv:${x.r}:Remove`;
   return `<article class="job${closed?' dim':''}">
 <div class="jh"><div><div class="tags">${closed?'<span class="chip">התהליך נסגר</span>':'<span class="chip hot">פתוח</span>'}</div>
 <h3 dir="auto">${esc(x.role||'תפקיד בלי שם')}</h3><p class="co" dir="auto">${esc(x.company)}</p></div>
@@ -446,13 +451,13 @@ ${x.prog!=null?meter('התקדמות בלימוד',x.prog):''}
   $('gapLead').textContent='עשר המיומנויות החשובות והריאליות ביותר ללמוד עכשיו, מהחשובה ביותר. הרשימה מתעדכנת בכל יום ראשון ב-6:00, אחרי סקירת כל המשרות.'+(w?` העדכון האחרון: ${fmt(w)}.`:'');
 }
 const SESS={morning:'בוקר',evening:'ערב',noon:'צהריים',afternoon:'אחר הצהריים'};
-function translateLink(u){
-  if(!https(u)||isYouTube(u)||/\.(co\.)?il$/.test(host(u)))return '';
+function translateLink(u,lang){
+  if(!https(u)||isYouTube(u)||/\.il$/.test(host(u))||/\/he(-il)?(\/|$)/i.test(pathOf(u))||/עברית|hebrew/i.test(lang||''))return '';
   return `<a href="${esc('https://translate.google.com/translate?sl=auto&tl=iw&u='+encodeURIComponent(String(u).trim()))}" target="_blank" rel="noopener noreferrer">תרגום לעברית</a>`;
 }
 function sourceLine(name,u,lang){
   if(!https(u))return name?`<p dir="auto">${esc(name)}</p>`:'';
-  const tl=translateLink(u);
+  const tl=translateLink(u,lang);
   return `<p><a href="${esc(String(u).trim())}" target="_blank" rel="noopener noreferrer" dir="auto">${esc(name||host(u))}</a>${lang?` <span class="hint">(${esc(lang)})</span>`:''}${tl?` · ${tl}`:''}${isYouTube(u)?'<br><span class="hint">כתוביות בעברית: גלגל השיניים בנגן ← כתוביות ← תרגום אוטומטי ← עברית</span>':''}</p>`;
 }
 function moreSources(t){
@@ -463,7 +468,7 @@ function renderStudy(){
   const {sessions,sprints}=studyData(),M=material(),canMark=has('study','Status');
   $('sprintList').innerHTML=sprints.map(sp=>{
     const ss=sessions.filter(x=>x.sprint===sp.name),done=ss.filter(x=>isDone(x.status)).length;
-    const p=ss.length?100*ss.reduce((a,x)=>a+(/^done/i.test(x.status)?1:/^light/i.test(x.status)?.5:0),0)/ss.length:(sp.prog??0);
+    const p=ss.length?100*ss.reduce((a,x)=>a+doneWeight(x.status),0)/ss.length:(sp.prog??0);
     const busy=BUSY['sprint:'+sp.name];
     const segs=ss.map((x,i)=>canMark&&busy!=='busy'?`<button type="button" class="${isDone(x.status)?'on':''}" data-act="sprint" data-sp="${esc(sp.name)}" data-i="${i+1}" aria-label="סימון עד מפגש ${i+1}: ${esc(x.goal)}" title="מפגש ${i+1}"></button>`:`<i class="${isDone(x.status)?'on':''}"></i>`).join('');
     return `<article class="card"><p class="small">${esc(sp.name)} · ${ss.length} מפגשים</p><h3 dir="auto">${esc(sp.gap)}</h3>
@@ -504,6 +509,7 @@ function renderGolden(){
 <div>${x.score&&x.sys?`<p class="small">ציון המערכת: <bdi>${esc(x.sys)}</bdi></p>`:''}</div>
 <div class="links">${aBtn(x.link,'המודעה')}</div></div>
 <div class="jb">${line('מה המודעה דורשת',x.asks)}
+${x.swap?`<p class="ask"><span>הצעה להחלפה במשרה שמייצגת אותך יותר</span><bdi>${esc(x.swap)}</bdi></p>`:''}
 ${canScore?`<div class="gform">
 <label>הציון שלך (1 עד 100)<span class="score"><input type="range" id="gr-${x.r}" min="1" max="100" value="${esc(num(sc)??50)}" data-gold="${x.r}" data-f="score" aria-label="הציון שלך"><input type="number" id="gn-${x.r}" min="1" max="100" inputmode="numeric" value="${esc(sc??'')}" data-gold="${x.r}" data-f="score" placeholder="–"></span></label>
 ${canTag?`<div><p class="small" style="color:var(--jmute)">תגיות</p><div class="tagset">${TAGS.map(t=>`<button type="button" data-act="tag" data-r="${x.r}" data-t="${esc(t)}" aria-pressed="${picked.has(t)}">${esc(t)}</button>`).join('')}</div>
@@ -628,7 +634,7 @@ async function refresh(){
 }
 
 /* ---------- writing one cell, after checking the row is still the same job ---------- */
-const IDS={board:['Company','Role'],iv:['Company','Role'],tcv:['Company','Role'],aside:['Company','Role'],golden:['Company','Role'],study:['#','One goal']};
+const IDS={board:['Job ID','Company','Role'],iv:['Company','Role'],tcv:['Job ID','Company','Role'],aside:['Job ID','Company','Role'],golden:['#','Company','Role'],study:['#','One goal']};
 const WMSG={approval_required:'השינוי צריך את האישור שלך. אפשר ללחוץ שוב ולאשר.',not_in_manifest:'לדף הזה אין הרשאה לשנות את הגיליון.',blocked_by_policy:'שינוי הגיליון לא זמין לדף הזה.',needs_reauth:'צריך להתחבר שוב ל-Google Sheets.',signin_needed:'צריך להתחבר שוב עם Google.',no_access:'לחשבון הזה אין הרשאת עריכה בגיליון.',moved:'הגיליון השתנה מאז שהדף נטען, אז לא שמרתי כלום. הדף מתרענן, ואפשר לנסות שוב.',gone:'השורה הזו כבר לא נמצאת בגיליון.',no_col:'העמודה הזו עוד לא קיימת בגיליון.'};
 async function writeCells(k,r,pairs){
   const v=R[k];if(!v||!src)throw {code:'gone'};
@@ -652,8 +658,8 @@ const parseId=id=>{const [k,r,...h]=String(id).split(':');return {k,r:Number(r),
 /* ---------- events ---------- */
 function fromHash(){
   let h=location.hash.slice(1);h=OLD[h]||h;
-  const m=h.match(/^job-(\d+)$/);
-  if(m){S.tab='job';S.job=Number(m[1])}
+  const m=h.match(/^job-([A-Za-z0-9]+)$/);
+  if(m){S.tab='job';S.job=m[1]}
   else if(VIEWS.some(v=>v[0]===h))S.tab=h;
   else if(!h)S.tab=S.tab==='job'?'board':S.tab;
 }

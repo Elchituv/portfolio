@@ -93,6 +93,7 @@ A **golden set** of about 20 varied jobs that I rate myself (1-100) in the app, 
 | `site/app.js` | Reading the Sheet, rendering each tab, safe cell writes, both data paths |
 | `site/config.example.js` | Template for the two IDs |
 | `site/_headers` | Content Security Policy and other headers, applied by Cloudflare |
+| `site/.assetsignore` | Keeps the config template out of the deployed site |
 | `build.mjs` | Writes `site/config.js` from environment variables at deploy time |
 
 **Tools:** Claude (agents and scheduled runs), Apify, Google Sheets API, Google Identity Services, vanilla JavaScript, Cloudflare Workers.

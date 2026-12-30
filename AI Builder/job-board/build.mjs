@@ -1,6 +1,6 @@
 // Writes site/config.js from environment variables, so the Sheet ID and the
 // OAuth client ID live in the hosting settings and never in the repository.
-// Cloudflare Pages: build command `node build.mjs`, output directory `site`.
+// Cloudflare: run as the build command; the deploy step then serves `site`.
 // If a variable is missing, the build still succeeds and the site explains
 // what is missing, so the first deploy can happen before the IDs exist.
 import { writeFileSync } from 'node:fs';

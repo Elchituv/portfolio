@@ -2,7 +2,7 @@
 
 > Can a set of small, scheduled AI agents find relevant jobs, score them against my CVs and keep the whole application process in one place, so my time goes to applying and learning instead of reading ads?
 
-![Claude](https://img.shields.io/badge/Agents-Claude-555555) ![Google Sheets](https://img.shields.io/badge/Data-Google%20Sheets-555555) ![JavaScript](https://img.shields.io/badge/App-JavaScript-555555) ![Cloudflare Pages](https://img.shields.io/badge/Hosting-Cloudflare%20Pages-555555)
+![Claude](https://img.shields.io/badge/Agents-Claude-555555) ![Google Sheets](https://img.shields.io/badge/Data-Google%20Sheets-555555) ![JavaScript](https://img.shields.io/badge/App-JavaScript-555555) ![Cloudflare Workers](https://img.shields.io/badge/Hosting-Cloudflare%20Workers-555555)
 
 **Status:** in progress. The agents run twice a day; the web app in this folder is the front end.
 
@@ -79,12 +79,11 @@ A **golden set** of about 20 varied jobs that I rate myself (1-100) in the app, 
 2. In Google Cloud, add `http://localhost:3000` as an authorized JavaScript origin of that client, and enable the Google Sheets API.
 3. `npx serve site` and open http://localhost:3000.
 
-**Cloudflare Pages**
-- Root directory: `AI Builder/job-board`
-- Build command: `node build.mjs`
-- Build output directory: `site`
-- Environment variables: `SHEET_ID`, `GOOGLE_CLIENT_ID`
-- Add the `*.pages.dev` address (and any custom domain) as an authorized JavaScript origin of the OAuth client. Cloudflare Access can lock the site to one Google account as a second layer.
+**Cloudflare (a Worker that serves static files)**
+- Build command: `cd "AI Builder/job-board" && node build.mjs`
+- Deploy command: `cd "AI Builder/job-board" && npx wrangler deploy --assets=site --name=job-board --compatibility-date=2026-12-30`
+- Build variables: `SHEET_ID`, `GOOGLE_CLIENT_ID` (build-time variables, since `build.mjs` reads them while building)
+- Add the `*.workers.dev` address (and any custom domain) as an authorized JavaScript origin of the OAuth client. Cloudflare Access can lock the site to one Google account as a second layer.
 
 ## Files
 | File | Description |
@@ -93,9 +92,9 @@ A **golden set** of about 20 varied jobs that I rate myself (1-100) in the app, 
 | `site/styles.css` | Light page, dark job strips, red/orange/green bars |
 | `site/app.js` | Reading the Sheet, rendering each tab, safe cell writes, both data paths |
 | `site/config.example.js` | Template for the two IDs |
-| `site/_headers` | Content Security Policy and other headers for Cloudflare Pages |
+| `site/_headers` | Content Security Policy and other headers, applied by Cloudflare |
 | `build.mjs` | Writes `site/config.js` from environment variables at deploy time |
 
-**Tools:** Claude (agents and scheduled runs), Apify, Google Sheets API, Google Identity Services, vanilla JavaScript, Cloudflare Pages.
+**Tools:** Claude (agents and scheduled runs), Apify, Google Sheets API, Google Identity Services, vanilla JavaScript, Cloudflare Workers.
 
 [← Back](../README.md)

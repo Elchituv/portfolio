@@ -10,6 +10,7 @@ Projects that use AI to automate real work: workflow automation, LLM-powered dat
 ## Projects
 
 - [AI Lead Triage](n8n-lead-triage/): an n8n demo that classifies inbound leads and sends uncertain cases to human review.
+- [Job Search Agents: Job Board](job-board/): scheduled AI agents that collect, verify and score job ads, with a Hebrew web app over a Google Sheet to track every application.
 
 Each project will follow the same structure as the rest of this portfolio: the problem, the data, the solution process, results, and lessons learned.
 

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>לוח המשרות</title>
+<meta name="claude:search" content="A personal job-search board in Hebrew that reads a Google Sheet of job openings and shows each job as a dark full-width strip with a coloured match bar, a clickable hiring-stage bar and links to the ad and LinkedIn, plus a page of contacts per job. Tabs cover tailored CVs with reply boxes, interviews, set-aside jobs, the top skill gaps, a sprint study plan with progress and a golden set of jobs to rate and tag. Light apricot page with navy job cards, like a personal applicant tracking system.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Rubik:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>לוח המשרות</h1>
+        <p class="sub" id="sub">קורא את הגיליון שלך…</p>
+      </div>
+      <div class="acts">
+        <button id="refresh" type="button">רענון</button>
+        <a class="btn" id="sheet" href="#" target="_blank" rel="noopener noreferrer" hidden>פתיחת הגיליון</a>
+        <button id="signout" type="button" hidden>התנתקות</button>
+      </div>
+    </div>
+    <ol class="funnel" id="funnel" aria-label="איפה החיפוש עומד"></ol>
+  </div>
+</header>
+<nav class="tabs" aria-label="לשוניות"><div class="wrap scroll" id="tabs"></div></nav>
+<main class="wrap">
+  <div id="msg" class="msg" role="status"><p>קורא את הגיליון שלך…</p></div>
+
+  <section id="v-board">
+    <div class="filters">
+      <label class="search"><span>חיפוש</span><input id="q" type="search" placeholder="תפקיד, חברה או מיומנות" autocomplete="off"></label>
+      <label><span>סוג תפקיד</span><select id="fam"></select></label>
+      <label><span>אזור</span><select id="area"></select></label>
+      <label><span>רמה</span><select id="lvl"></select></label>
+      <label><span>שלב</span><select id="st"></select></label>
+      <label><span>קו״ח מתאים</span><select id="cv"></select></label>
+      <label><span>מיון לפי</span><select id="sort">
+        <option value="pri">עדיפות</option>
+        <option value="match">התאמה גבוהה</option>
+        <option value="stage">שלב מתקדם</option>
+        <option value="new">החדשות ביותר</option>
+        <option value="follow">תאריך מעקב</option>
+      </select></label>
+      <button id="clear" type="button" class="ghost">ניקוי הסינון</button>
+    </div>
+    <p class="count" id="count"></p>
+    <div class="list" id="jobList"></div>
+  </section>
+
+  <section id="v-tailored-cvs" hidden>
+    <h2>קורות חיים מותאמים</h2>
+    <p class="lead">קורות חיים שהותאמו ונבדקו לכל משרה חזקה. משרה ששלחת אליה קורות חיים יורדת מכאן.</p>
+    <div class="list" id="tcvList"></div>
+  </section>
+
+  <section id="v-interviews" hidden>
+    <h2>ראיונות</h2>
+    <p class="lead">כל תהליך שהתקדם מעבר לשליחת קורות החיים, עם הצעד הבא ואיך להתכונן.</p>
+    <div class="list" id="ivList"></div>
+  </section>
+
+  <section id="v-set-aside" hidden>
+    <h2>הונחו בצד</h2>
+    <p class="lead">עד 10 המשרות המתאימות ביותר שלא נכנסו ללוח, וגם הסיבה. לחיצה אחת מחזירה משרה ללוח.</p>
+    <div class="list" id="asideList"></div>
+  </section>
+
+  <section id="v-skill-gaps" hidden>
+    <h2>פערי מיומנויות</h2>
+    <p class="lead" id="gapLead">עשר המיומנויות החשובות והריאליות ביותר ללמוד עכשיו, מהחשובה ביותר. הרשימה מתעדכנת בכל יום ראשון ב-6:00, אחרי סקירת כל המשרות.</p>
+    <div class="gaps" id="gapList"></div>
+  </section>
+
+  <section id="v-study-plan" hidden>
+    <h2>תוכנית לימוד</h2>
+    <p class="lead">עד 5 ספרינטים קצרים שסוגרים את הפערים. כל מפגש 25 דקות, או 10 דקות ביום קשה. לחיצה על הפס מסמנת עד איפה הגעת.</p>
+    <div class="sprints" id="sprintList"></div>
+    <div class="pills" id="studyPills"></div>
+    <div class="cards" id="sessionList"></div>
+  </section>
+
+  <section id="v-golden-set" hidden>
+    <h2>סט הזהב</h2>
+    <p class="lead">משרות לדירוג שלך, מ-1 עד 100. ציון המערכת מוצג רק אחרי שדירגת, כדי שלא ישפיע עליך.</p>
+    <p class="count" id="goldCount"></p>
+    <div class="list" id="goldList"></div>
+  </section>
+
+  <section id="v-job" hidden></section>
+</main>
+<footer class="wrap foot">האתר קורא את הגיליון שלך, ומשנה בו רק את מה שאתה מסמן כאן: שלב, הסרה, החזרה ללוח, תשובות, דירוג והתקדמות בלימוד.</footer>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

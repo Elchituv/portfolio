@@ -1,0 +1,100 @@
+# Job Search Agents: Job Board — a multi-agent job hunt with a Hebrew tracking app
+
+> Can a set of small, scheduled AI agents find relevant jobs, score them against my CVs and keep the whole application process in one place, so my time goes to applying and learning instead of reading ads?
+
+![Claude](https://img.shields.io/badge/Agents-Claude-555555) ![Google Sheets](https://img.shields.io/badge/Data-Google%20Sheets-555555) ![JavaScript](https://img.shields.io/badge/App-JavaScript-555555) ![Cloudflare Pages](https://img.shields.io/badge/Hosting-Cloudflare%20Pages-555555)
+
+**Status:** in progress. The agents run twice a day; the web app in this folder is the front end.
+
+---
+
+## The business question
+Data jobs in Israel are posted in many places at once: WhatsApp and Telegram groups, Facebook groups, LinkedIn, job boards and company career pages. The same ad shows up five times, some ads are long dead ("ghost jobs"), and each real one still needs a match check against the CV, a tailored CV, a contact at the company and a follow-up date. Done by hand, that is hours a day of reading instead of applying.
+
+The goal: one pipeline that collects, deduplicates, verifies and scores every ad, and one app where I see only what needs me today.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Sources[Source agents]
+    WA[WhatsApp groups]
+    TG[Telegram channels]
+    FB[Facebook groups]
+    LI[LinkedIn via Apify]
+    JB[Job boards and career pages]
+  end
+  Sources --> M[Manager agent<br/>dedupe, ghost-job check,<br/>1-100% match to CV]
+  M -->|above the minimum| B[(Board)]
+  M -->|below| SA[(Set aside)]
+  B --> G[Gap Checker] --> T[Tutor<br/>sprint study plan]
+  B --> N[Matching & Networking<br/>contacts per job]
+  B --> R[Resume agent<br/>tailored CV] --> Q[QA agent]
+  B --> I[Interview agent<br/>prep + reflection]
+  B & SA & G & T & N & Q & I --> S[(Google Sheet)]
+  S <--> APP[Job Board web app]
+```
+
+| Agent | What it does |
+|---|---|
+| Source agents | Read new posts since the previous run from each channel and drop them in an inbox, one row per ad |
+| Manager | Merges duplicates, fills missing details, checks the ad is still live and not a ghost job, scores the match to each CV (1-100%) |
+| Gap Checker | Ranks the 10 most important, realistic skill gaps across all ads, merging close ones, once a week |
+| Tutor | Turns the gaps into at most 5 short sprints of 25-minute sessions, with a 10-minute "hard day" version of each |
+| Matching & Networking | Finds people linked to each job (future colleagues, recruiters) and the best way to apply |
+| Resume + QA | Tailors a CV per strong job without adding anything I haven't done, then checks it against the ad |
+| Interview + Failures & Successes | Builds a prep plan once an interview is set, and records what worked and what to change |
+
+The agents run on a schedule, morning and evening; the evening run adds only new jobs. Everything they produce lands in one Google Sheet, which acts as the system's database (one row per job in each tab).
+
+## The web app (this folder)
+A small static app, in Hebrew and right-to-left, that reads and writes that Sheet.
+
+- **Board:** every job as a full-width strip, sorted by priority, match, stage, date or follow-up. The match bar is red up to 33%, orange to 66% and green above. The stage bar has seven stages (not sent, sent, phone, HR, professional, test, professional 2) and one click moves a job to a stage.
+- **Per-job contacts page:** the people found for that job, their role, one line about them, whether I've been in touch, and a link to their LinkedIn profile. Links to the job's and the company's LinkedIn pages sit on every strip.
+- **Tailored CVs:** each CV with the QA note, a box to write back about gaps, and one-click approval when no change is needed.
+- **Interviews, Set aside, Skill gaps, Study plan, Golden set:** removal buttons, a one-click "back to the Board", a ranked top 10 of gaps, sprint progress marked by clicking the bar, and in-app rating, tags and notes for a golden set of jobs used to check the scoring.
+
+**Two ways to reach the data, one code base.** Inside Claude, the app calls the Google Sheets connector. On its own site it signs in with Google (OAuth token in the browser, `spreadsheets` scope) and calls the Sheets REST API. No server, no database of its own.
+
+**Safe writes.** The app writes only single cells the user clicks (a stage, a remove mark, a reply, a score). Before each write it re-reads the row and checks that the company and role still match, so a run that reordered the Sheet in the meantime can't make it write into the wrong job. It never writes formula columns. Data from the Sheet is always escaped before it reaches the page.
+
+## Data
+- One Google Sheet, private to its owner. Tabs: Board, Set aside, Interviews, Tailored CVs, Contacts, Gaps, Study plan, Golden set, plus run logs.
+- Columns are read by header name, so the agents can add columns without breaking the app; a feature whose column doesn't exist yet stays hidden.
+- No data, IDs or personal details are in this repository. The Sheet ID and the OAuth client ID come from environment variables at build time.
+
+## Evaluation
+A **golden set** of about 20 varied jobs that I rate myself (1-100) in the app, before the system's score is shown. Comparing the two shows where the scoring drifts, and the QA agent re-checks a few jobs against it each run.
+
+## Limitations
+- Marks such as "remove" or "back to the Board" take effect at the next agent run, so up to half a day later.
+- The Google access token lasts an hour; after that the app asks to sign in again.
+- The agents can only read groups and sites that allow it; image-only posts are flagged rather than read.
+
+## How to run
+**Locally**
+1. Copy `site/config.example.js` to `site/config.js` and fill in the Sheet ID and an OAuth web client ID.
+2. In Google Cloud, add `http://localhost:3000` as an authorized JavaScript origin of that client, and enable the Google Sheets API.
+3. `npx serve site` and open http://localhost:3000.
+
+**Cloudflare Pages**
+- Root directory: `AI Builder/job-board`
+- Build command: `node build.mjs`
+- Build output directory: `site`
+- Environment variables: `SHEET_ID`, `GOOGLE_CLIENT_ID`
+- Add the `*.pages.dev` address (and any custom domain) as an authorized JavaScript origin of the OAuth client. Cloudflare Access can lock the site to one Google account as a second layer.
+
+## Files
+| File | Description |
+|---|---|
+| `site/index.html` | Page structure and tabs |
+| `site/styles.css` | Light page, dark job strips, red/orange/green bars |
+| `site/app.js` | Reading the Sheet, rendering each tab, safe cell writes, both data paths |
+| `site/config.example.js` | Template for the two IDs |
+| `site/_headers` | Content Security Policy and other headers for Cloudflare Pages |
+| `build.mjs` | Writes `site/config.js` from environment variables at deploy time |
+
+**Tools:** Claude (agents and scheduled runs), Apify, Google Sheets API, Google Identity Services, vanilla JavaScript, Cloudflare Pages.
+
+[← Back](../README.md)

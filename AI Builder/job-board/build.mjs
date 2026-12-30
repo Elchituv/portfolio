@@ -22,4 +22,4 @@ writeFileSync(
   new URL('./site/config.js', import.meta.url),
   `window.JOB_BOARD = ${JSON.stringify({ sheetId, googleClientId })};\n`
 );
-console.log('Wrote site/config.js');
+console.log(`Wrote site/config.js (Sheet ID ${sheetId ? 'set' : 'missing'}, client ID ${googleClientId ? 'set' : 'missing'})`);

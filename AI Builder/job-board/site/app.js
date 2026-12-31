@@ -13,7 +13,7 @@ const OLD={gaps:'skill-gaps',contacts:'board',inbox:'board',activity:'board'};
 const STAGES=['Not sent','Sent','Phone interview','HR interview','Professional interview','Test','Professional interview 2'];
 const STAGES_HE=['לא נשלח','נשלח','ראיון טלפוני','ראיון HR','ראיון מקצועי','מבחן','ראיון מקצועי 2'];
 const VERDICT=[[/^ready|^מוכן/i,'מוכן לשליחה','ok'],[/no change|אין צורך/i,'אין צורך בשינוי','ok'],[/needs your|צריך את/i,'צריך את התשובה שלך','hot'],[/don.?t send|לא לשלוח/i,'לא לשלוח','hot'],[/not tailored|לא הותאם/i,'לא הותאם',''],[/cv to build|ממתין לבנייה/i,'ממתין לבנייה','']];
-const GONE=/^remove:\s*(inactive|not a fit)/i;
+const PARTIAL=/^\s*partial fit/i;
 const RM_WHY={inactive:['Remove: inactive','משרה לא פעילה'],nofit:['Remove: not a fit','משרה לא מתאימה']};
 function rmLabel(v){if(/^remove:\s*inactive/i.test(v))return 'משרה לא פעילה';if(/^remove:\s*not a fit/i.test(v))return 'משרה לא מתאימה';if(/^partial fit/i.test(v)){const t=String(v).replace(/^partial fit\s*:?\s*/i,'');return 'מתאימה חלקית'+(t?': '+t:'')}return 'הוסרה'}
 const NOCHANGE=/no change|אין צורך/i,DONTSEND=/don.?t send|לא לשלוח/i,CLOSED=/closed|סגור/i,READY=/^ready|^מוכן|no change|אין צורך/i;
@@ -112,7 +112,7 @@ function jobs(){
       letter:col(o,'Best cover'),gap:col(o,'Gap'),link:col(o,'Job link'),source:col(o,'Source'),
       li:col(o,'LinkedIn job'),coli:col(o,'Company LinkedIn'),id:col(o,'Job ID'),
       found:col(o,'Date found'),checked:col(o,'Last checked'),status,si,known:sIdx(status)>=0,next:col(o,'Next step'),
-      follow:col(o,'Follow-up'),close,closed:!!close,rm:col(o,'Remove'),removed:flagged(col(o,'Remove')),gone:GONE.test(col(o,'Remove'))};
+      follow:col(o,'Follow-up'),close,closed:!!close,rm:col(o,'Remove'),removed:flagged(col(o,'Remove')),gone:flagged(col(o,'Remove'))&&!PARTIAL.test(col(o,'Remove'))};
   });
 }
 const isDue=j=>isDate(j.follow)&&j.follow.slice(0,10)<=todayStr()&&!j.closed&&!j.removed;
@@ -714,7 +714,7 @@ document.addEventListener('click',async e=>{
   }
   if(a==='rmpartial'){
     const id=b.dataset.id,{k,r,h}=parseId(id),t=String(S.drafts[id+':why']||'').replace(/\s+/g,' ').trim().slice(0,300);
-    if(await act(id,k,r,[[h,t?'Partial fit: '+t:'Partial fit']],'ירדה מהלוח. הסקירה הבאה תחליט אם היא נכנסת לעשר המשרות שהונחו בצד',[[h,'']])){delete S.drafts[id+':why'];save()}
+    if(await act(id,k,r,[[h,'Partial fit: '+t]],'ירדה מהלוח. הסקירה הבאה תחליט אם היא נכנסת לעשר המשרות שהונחו בצד',[[h,'']])){delete S.drafts[id+':why'];save()}
     return;
   }
   if(a==='no'){delete BUSY[b.dataset.id];render();return}

@@ -184,7 +184,7 @@ function aside(){
 function asideTop(all){const g=goneKeys();return aside().filter(x=>!isGone(g,x)&&(all||!x.removed||BUSY[`aside:${x.r}:Remove`])).sort((a,b)=>(b.match??-1)-(a.match??-1)).slice(0,10)}
 function gaps(){
   return (D.gaps||[]).map(o=>({rank:num(col(o,'Rank')),week:col(o,'Week of','Updated'),name:col(o,'Gap'),text:col(o,'The gap (up','The gap ('),why:col(o,'Why now'),
-    prog:num(col(o,'Progress (%)','Progress'))})).filter(x=>x.name).sort((a,b)=>(a.rank??999)-(b.rank??999)).slice(0,10);
+    prog:num(col(o,'Progress (%)','Progress')),sprint:col(o,'Sprint')})).filter(x=>x.name).sort((a,b)=>(a.rank??999)-(b.rank??999)).slice(0,10);
 }
 function minMatch(){
   const r=(D.profile||[]).find(o=>/^minimum match/i.test(col(o,'Setting')));
@@ -201,15 +201,39 @@ function studyData(){
   const sessions=[];
   v.slice(1).forEach((r,i)=>{if(Array.isArray(r)&&(g(r,c.goal)||g(r,c.date)))sessions.push({r:i+2,n:g(r,c.n),sprint:g(r,c.sprint),gap:g(r,c.gap),date:g(r,c.date),session:g(r,c.session),goal:g(r,c.goal),todo:g(r,c.todo),src:g(r,c.src),hard:g(r,c.hard),proof:g(r,c.proof),status:g(r,c.status),nudge:g(r,c.nudge)})});
   let sprints=[];
-  if(s2>0){const p=ix('progress (%)',s2),gp=ix('gap',s2);
-    sprints=v.slice(1).filter(r=>Array.isArray(r)&&String(r[s2]??'').trim()).map(r=>({name:String(r[s2]??'').trim(),gap:gp>0?String(r[gp]??'').trim():'',prog:p>0?num(r[p]):null}))}
+  if(s2>0){const p=ix('progress (%)',s2),gp=ix('gap',s2),au=ix('auto progress',s2),ma=ix('manual progress',s2);
+    sprints=v.slice(1).map((r,i)=>[r,i+2]).filter(([r])=>Array.isArray(r)&&String(r[s2]??'').trim()&&!/^all$/i.test(String(r[s2]).trim())).map(([r,row])=>({row,name:String(r[s2]??'').trim(),gap:gp>0?String(r[gp]??'').trim():'',prog:p>0?num(r[p]):null,auto:au>0?num(r[au]):null,manual:ma>0&&String(r[ma]??'').trim()?num(r[ma]):null}))}
   else{const seen=new Map();sessions.forEach(x=>{if(x.sprint&&!seen.has(x.sprint))seen.set(x.sprint,{name:x.sprint,gap:x.gap,prog:null})});sprints=[...seen.values()]}
-  return{sessions,sprints:sprints.slice(0,5)};
+  return{sessions,sprints:sprints.slice(0,5),s2,c};
 }
+/* a topic = one Study plan key (B, "Sprint 1"); its sprints come from the start of Session (E) */
+function splitSession(t){const m=String(t||'').match(/^(.*?)\s*·\s*([^·]*)$/);return m&&/ספרינט|sprint/i.test(m[1])?{sp:m[1].trim(),when:m[2].trim()}:{sp:'',when:String(t||'').trim()}}
+function topics(){
+  const {sessions,sprints}=studyData();
+  return sprints.map((t,i)=>{
+    const ss=sessions.filter(x=>x.sprint===t.name),done=ss.filter(x=>isDone(x.status)).length;
+    const calc=ss.length?Math.round(100*done/ss.length):null;
+    const pct=t.manual!=null?clamp(t.manual):calc!=null?calc:t.auto!=null?clamp(t.auto):(t.prog??0);
+    const route=(String(t.name).match(/\d+/)||[String(i+1)])[0];
+    const subs=[];ss.forEach(x=>{const k=splitSession(x.session).sp||'';let g=subs.find(y=>y.name===k);if(!g)subs.push(g={name:k,ss:[]});g.ss.push(x)});
+    return {...t,i,ss,done,calc,pct,route,subs};
+  });
+}
+function topicForGap(g,T){
+  const k=norm(g.sprint);let t=k?T.find(x=>norm(x.name)===k):null;
+  if(!t){const n=norm(g.name).slice(0,18);t=T.find(x=>n&&norm(x.gap).startsWith(n))||T.find(x=>{const a=norm(x.gap).slice(0,18);return a&&norm(g.name).startsWith(a)})}
+  return t||null;
+}
+function parseJSON(t){try{return JSON.parse(String(t||''))}catch(e){return null}}
+function quizOf(m){const q=parseJSON(m?.quiz);return Array.isArray(q)?q.filter(x=>x&&x.q&&Array.isArray(x.options)&&x.options.length>1&&Number.isInteger(x.answer)&&x.answer>=0&&x.answer<x.options.length):[]}
+function gameOf(m){const g=parseJSON(m?.game);if(g?.type==='match'&&Array.isArray(g.pairs)){const p=g.pairs.filter(x=>Array.isArray(x)&&x[0]&&x[1]);return p.length>1?{type:'match',pairs:p}:null}
+  if(g?.type==='order'&&Array.isArray(g.items)){const it=g.items.filter(Boolean).map(String);return it.length>1&&new Set(it).size===it.length?{type:'order',items:it}:null}return null}
+function seeded(n,seed){const a=[...Array(n).keys()];let h=2166136261;for(const ch of String(seed))h=Math.imul(h^ch.charCodeAt(0),16777619);for(let i=n-1;i>0;i--){h=Math.imul(h^(h>>>13),1597334677)>>>0;const j=h%(i+1);[a[i],a[j]]=[a[j],a[i]]}
+  if(n>1&&a.every((v,i)=>v===i))a.push(a.shift());return a}
 const isDone=s=>/^(done|light|בוצע|חלקי)/i.test(s||'');
 const doneWeight=s=>/^(done|בוצע)/i.test(s||'')?1:/^(light|חלקי)/i.test(s||'')?.5:0;
 function material(){
-  const m={};(D.material||[]).forEach(o=>{const n=col(o,'#');if(n)m[n]={text:col(o,'Learning material'),test:col(o,'Test'),answers:col(o,'Answers'),more:col(o,'More sources')}});return m;
+  const m={};(D.material||[]).forEach(o=>{const n=col(o,'#');if(n)m[n]={text:col(o,'Learning material'),test:col(o,'Test'),answers:col(o,'Answers'),more:col(o,'More sources'),quiz:col(o,'Quiz'),game:col(o,'Game')}});return m;
 }
 function golden(){
   return (D.golden||[]).map(o=>({r:o._r,n:col(o,'#'),company:col(o,'Company'),role:col(o,'Role'),track:col(o,'Track'),level:col(o,'Level'),loc:col(o,'Location'),
@@ -249,7 +273,7 @@ function tabCount(k){
 }
 function renderTabs(){
   const cur=S.tab==='job'?'board':S.tab;
-  $('tabs').innerHTML=VIEWS.map(([id,l,k])=>`<a href="#${id}" class="tab${cur===id?' on':''}"${cur===id?' aria-current="page"':''}>${l}<span>${tabCount(k)}</span></a>`).join('');
+  $('tabs').innerHTML=VIEWS.filter(([id,,k])=>k!=='stages'||has('stages','Key')||S.tab==='stages').map(([id,l,k])=>`<a href="#${id}" class="tab${cur===id?' on':''}"${cur===id?' aria-current="page"':''}>${l}<span>${tabCount(k)}</span></a>`).join('');
   VIEWS.forEach(([id])=>{$('v-'+id).hidden=S.tab!==id});
   $('v-job').hidden=S.tab!=='job';
 }
@@ -542,12 +566,12 @@ ${canBack||canRm?ctl:''}
 function renderGaps(){
   const el=$('gapList');
   if(!D.gaps){el.innerHTML='<p class="empty">קורא…</p>';return}
-  const g=gaps();
+  const g=gaps(),T=D.study?topics():[];
   el.innerHTML=g.length?g.map((x,i)=>`<article class="gap">
 <div class="rank">${esc(x.rank??i+1)}</div>
 <h3 dir="auto">${esc(x.name)}</h3>
 ${(x.text||x.why)?`<p dir="auto">${esc(x.text||x.why)}</p>`:''}
-${x.prog!=null?meter('התקדמות בלימוד',x.prog):''}
+${(()=>{const t=topicForGap(x,T);return t?`${meter('התקדמות בלימוד',t.pct)}<div class="row"><a class="btn ghost" href="#study-${esc(t.route)}">ללמוד את הנושא</a></div>`:x.prog!=null?meter('התקדמות בלימוד',x.prog):''})()}
 </article>`).join(''):'<p class="empty">עוד לא נכתבו פערים.</p>';
   const w=g.find(x=>x.week)?.week;
   $('gapLead').textContent='עשר המיומנויות החשובות והריאליות ביותר ללמוד עכשיו, מהחשובה ביותר. הרשימה מתעדכנת בכל יום ראשון ב-6:00, אחרי סקירת כל המשרות.'+(w?` העדכון האחרון: ${fmt(w)}.`:'');
@@ -565,37 +589,93 @@ function sourceLine(name,u,lang){
 function moreSources(t){
   return String(t||'').split(/\n+/).map(s=>s.trim()).filter(Boolean).map(s=>{const p=s.split('|').map(x=>x.trim());const u=p.find(https)||'';const name=p.find(x=>x&&!https(x))||'';const lang=p.length>2?p[p.length-1]:'';return sourceLine(name,u,https(lang)?'':lang)}).join('');
 }
+function topicCard(t,open){
+  const busy=BUSY['topic:'+t.name],mid=`topic:${t.name}:manual`,canManual=t.row&&has('study','Manual progress');
+  const subs=t.subs.map(g=>{const d=g.ss.filter(x=>isDone(x.status)).length,sp=`${t.name}|${g.name}`,b=BUSY['sprint:'+sp];
+    const segs=g.ss.map((x,i)=>has('study','Status')&&b!=='busy'?`<button type="button" class="${isDone(x.status)?'on':''}" data-act="sprint" data-sp="${esc(sp)}" data-i="${i+1}" aria-label="סימון עד מפגש ${i+1}: ${esc(x.goal)}" title="מפגש ${i+1}"></button>`:`<i class="${isDone(x.status)?'on':''}"></i>`).join('');
+    return `<div class="sub"><p class="small" dir="auto">${esc(g.name||'מפגשים')} · ${d} מתוך ${g.ss.length}${b==='busy'?' · שומר…':''}</p><div class="meter ${tone(g.ss.length?100*d/g.ss.length:0)}"><div class="steps">${segs}</div></div>${b&&b.err?`<p class="err">${esc(b.err)}</p>`:''}</div>`}).join('');
+  const how=t.manual!=null?'לפי המספר שקבעת':t.ss.length?`${t.done} מתוך ${t.ss.length} מפגשים`:'';
+  return `<article class="card topic" id="topic-${esc(t.route)}">
+<p class="small">נושא ${t.i+1}${t.ss.length?` · ${t.ss.length} מפגשים`:''}</p><h3 dir="auto">${esc(t.gap||t.name)}</h3>
+<div class="meter ${tone(t.pct)}"><span class="lbl">התקדמות${how?`: <b>${esc(how)}</b>`:''}${busy==='busy'?' · שומר…':''}</span><div class="bar"><i style="width:${clamp(t.pct)}%"></i></div><b>${Math.round(t.pct)}%</b></div>
+${busy&&busy.err?`<p class="err">${esc(busy.err)}</p>`:''}
+${subs}
+${open&&canManual?`<div class="box manual"><p class="small">אפשר לקבוע את ההתקדמות בעצמך. המספר שלך גובר על החישוב מהבחנים.</p><div class="row"><input type="number" min="0" max="100" inputmode="numeric" data-draft="${esc(mid)}" value="${esc(S.drafts[mid]??(t.manual??''))}" aria-label="התקדמות באחוזים" style="max-width:120px"><button type="button" class="pop" data-act="manual" data-t="${esc(t.name)}">שמירה</button>${t.manual!=null?`<button type="button" class="ghost" data-act="manual" data-t="${esc(t.name)}" data-clear="1">חזרה לחישוב</button>`:''}</div></div>`:''}
+<div class="row">${open?'<a class="btn ghost" href="#study-plan">כל הנושאים</a>':`<a class="btn" href="#study-${esc(t.route)}">פתיחת הנושא</a>`}</div>
+</article>`;
+}
+function quizBox(x,m){
+  const q=quizOf(m);if(!q.length)return '';
+  const st=(S.quiz||{})[x.n]||{a:[]},ans=st.a||[],n=q.length,got=q.filter((y,i)=>ans[i]===y.answer).length,all=q.every((y,i)=>ans[i]!=null),need=Math.ceil(n*2/3),pass=all&&got>=need;
+  return `<details class="play"${all||ans.length||S.openPlay===x.n+':q'?' open':''} data-play="${esc(x.n)}:q"><summary>בוחן (${n} שאלות)</summary>
+${q.map((y,i)=>{const c=ans[i];return `<div class="qz"><p dir="auto"><b>${i+1}.</b> ${esc(y.q)}</p><div class="opts">${y.options.map((o,j)=>{const cls=c==null?'':j===y.answer?' ok':j===c?' bad':'';return `<button type="button" class="opt${cls}" data-act="qz" data-n="${esc(x.n)}" data-q="${i}" data-o="${j}"${c!=null?' disabled':''} dir="auto">${esc(o)}</button>`}).join('')}</div>${c!=null?`<p class="small" dir="auto">${c===y.answer?'נכון.':'לא נכון.'} ${esc(y.why||'')}</p>`:''}</div>`}).join('')}
+${all?`<p class="${pass?'pass':'err'}">ענית נכון על ${got} מתוך ${n}. ${pass?(isDone(x.status)?'עברת, והמפגש מסומן כבוצע.':'עברת.'):`צריך ${need} נכונות כדי לסמן את המפגש.`}</p><div class="row"><button type="button" class="ghost" data-act="qzreset" data-n="${esc(x.n)}">בוחן מחדש</button></div>`:''}
+${busyNote(`study:${x.r}:Status`)}
+</details>`;
+}
+function gameBox(x,m){
+  const g=gameOf(m);if(!g)return '';
+  const st=(S.game||{})[x.n]||{},won=g.type==='match'?(st.ok||[]).length===g.pairs.length:(st.got||[]).length===g.items.length;
+  let body='';
+  if(g.type==='match'){
+    const L=seeded(g.pairs.length,x.n+'L'),Rt=seeded(g.pairs.length,x.n+'R'),ok=new Set(st.ok||[]);
+    body=`<p class="small">לוחצים על מושג, ואז על ההסבר שלו.</p><div class="match"><div>${L.map(i=>`<button type="button" class="tile${ok.has(i)?' ok':st.sel===i?' sel':''}" data-act="gm" data-n="${esc(x.n)}" data-side="l" data-i="${i}"${ok.has(i)?' disabled':''} dir="auto">${esc(g.pairs[i][0])}</button>`).join('')}</div><div>${Rt.map(i=>`<button type="button" class="tile${ok.has(i)?' ok':''}" data-act="gm" data-n="${esc(x.n)}" data-side="r" data-i="${i}"${ok.has(i)?' disabled':''} dir="auto">${esc(g.pairs[i][1])}</button>`).join('')}</div></div>`;
+  }else{
+    const got=st.got||[],left=seeded(g.items.length,x.n+'O').filter(i=>!got.includes(i));
+    body=`<p class="small">לוחצים על השלבים לפי הסדר הנכון.</p>${got.length?`<ol class="seq">${got.map(i=>`<li dir="auto">${esc(g.items[i])}</li>`).join('')}</ol>`:''}<div class="opts">${left.map(i=>`<button type="button" class="tile" data-act="gm" data-n="${esc(x.n)}" data-side="o" data-i="${i}" dir="auto">${esc(g.items[i])}</button>`).join('')}</div>`;
+  }
+  return `<details class="play"${st.t||S.openPlay===x.n+':g'?' open':''} data-play="${esc(x.n)}:g"><summary>משחק${g.type==='match'?': התאמה':': סדר נכון'}</summary>${body}
+${st.miss&&!won?`<p class="small">${esc(st.miss)}</p>`:''}${won?'<p class="pass">כל הכבוד, הכל נכון.</p>':''}
+${st.t?`<div class="row"><button type="button" class="ghost" data-act="gmreset" data-n="${esc(x.n)}">משחק מחדש</button></div>`:''}</details>`;
+}
+function sessionCard(x,M,t){
+  const d=isDone(x.status),m=M[x.n]||{},id=`study:${x.r}:Status`,canMark=has('study','Status'),sp=splitSession(x.session);
+  return `<article class="card">
+<div class="row">${isDate(x.date)?`<span class="chip${x.date.slice(0,10)===t?' today':''}">${esc(fmtDay(x.date))}${sp.when?` · ${esc(SESS[norm(sp.when)]||sp.when)}`:''}</span>`:sp.when?`<span class="chip">${esc(SESS[norm(sp.when)]||sp.when)}</span>`:''}${d?'<span class="chip ok">בוצע</span>':''}</div>
+<p class="small" dir="auto">${esc([sp.sp||x.sprint,x.gap].filter(Boolean).join(' · '))}</p>
+<h3 dir="auto">${esc(x.goal)}</h3>
+${line('מה עושים',x.todo)}
+${line('גרסה ליום קשה',x.hard)}
+${line('איך יודעים שסיימתי',x.proof)}
+${x.src||m.more?`<div class="src">${sourceLine('המקור',x.src,'')}${moreSources(m.more)}</div>`:''}
+${m.text?`<details><summary>חומר לימוד</summary><div class="material" dir="auto">${esc(m.text)}</div></details>`:''}
+${quizBox(x,m)}${gameBox(x,m)}
+${m.test?`<details><summary>תרגיל</summary><div class="material" dir="auto">${esc(m.test)}</div>${m.answers?`<details><summary>תשובה</summary><div class="material" dir="auto">${esc(m.answers)}</div></details>`:''}</details>`:''}
+${canMark?`<div class="row"><button type="button" class="done-btn" data-act="done" data-id="${esc(id)}" data-v="${d?'':'Done'}" aria-pressed="${d}"${BUSY[id]==='busy'?' disabled':''}>${d?'בוצע ✓':'סימון: סיימתי'}</button></div>${busyNote(id)}`:''}
+</article>`;
+}
 function renderStudy(){
   if(!D.study){$('sprintList').innerHTML='<p class="empty">קורא…</p>';$('sessionList').innerHTML='';$('studyPills').innerHTML='';return}
-  const {sessions,sprints}=studyData(),M=material(),canMark=has('study','Status');
-  $('sprintList').innerHTML=sprints.map(sp=>{
-    const ss=sessions.filter(x=>x.sprint===sp.name),done=ss.filter(x=>isDone(x.status)).length;
-    const p=ss.length?100*ss.reduce((a,x)=>a+doneWeight(x.status),0)/ss.length:(sp.prog??0);
-    const busy=BUSY['sprint:'+sp.name];
-    const segs=ss.map((x,i)=>canMark&&busy!=='busy'?`<button type="button" class="${isDone(x.status)?'on':''}" data-act="sprint" data-sp="${esc(sp.name)}" data-i="${i+1}" aria-label="סימון עד מפגש ${i+1}: ${esc(x.goal)}" title="מפגש ${i+1}"></button>`:`<i class="${isDone(x.status)?'on':''}"></i>`).join('');
-    return `<article class="card"><p class="small">${esc(sp.name)} · ${ss.length} מפגשים</p><h3 dir="auto">${esc(sp.gap)}</h3>
-<div class="meter ${tone(p)}"><span class="lbl">התקדמות: <b>${done} מתוך ${ss.length}</b>${busy==='busy'?' · שומר…':''}</span><div class="bar"><i style="width:${clamp(p)}%"></i></div><b>${Math.round(p)}%</b>${ss.length?`<div class="steps">${segs}</div>`:''}</div>
-${busy&&busy.err?`<p class="err">${esc(busy.err)}</p>`:''}</article>`}).join('');
-  const t=todayStr();
-  const names=new Set(sprints.map(s=>s.name));
+  const {sessions}=studyData(),M=material(),T=topics(),t=todayStr();
+  const cur=S.topic?T.find(x=>x.route===S.topic):null;
+  if(cur){
+    $('sprintList').innerHTML=topicCard(cur,true);$('studyPills').innerHTML='';
+    $('sessionList').innerHTML=cur.subs.map(g=>`<h3 class="subh" dir="auto">${esc(g.name||'מפגשים')}</h3>${g.ss.map(x=>sessionCard(x,M,t)).join('')}`).join('')||'<p class="empty">עוד אין מפגשים בנושא הזה.</p>';
+    return;
+  }
+  $('sprintList').innerHTML=T.map(x=>topicCard(x,false)).join('');
+  const names=new Set(T.map(x=>x.name));
   const inPlan=sessions.filter(x=>!names.size||names.has(x.sprint));
   const open=inPlan.filter(x=>!isDone(x.status));
   const next=open.filter(x=>!isDate(x.date)||x.date.slice(0,10)>=t).slice(0,6);
   const list=S.studyAll?inPlan:next;
   $('studyPills').innerHTML=`<button type="button" data-act="studyv" data-v="next" aria-pressed="${!S.studyAll}">המפגשים הבאים</button><button type="button" data-act="studyv" data-v="all" aria-pressed="${!!S.studyAll}">כל ${inPlan.length} המפגשים</button>`;
-  $('sessionList').innerHTML=list.length?list.map(x=>{const d=isDone(x.status),m=M[x.n]||{},id=`study:${x.r}:Status`;
-  return `<article class="card">
-<div class="row"><span class="chip${x.date&&x.date.slice(0,10)===t?' today':''}">${esc(fmtDay(x.date))}${x.session?` · ${esc(SESS[norm(x.session)]||x.session)}`:''}</span>${d?'<span class="chip ok">בוצע</span>':''}</div>
-<p class="small" dir="auto">${esc([x.sprint,x.gap].filter(Boolean).join(' · '))}</p>
-<h3 dir="auto">${esc(x.goal)}</h3>
-${line('מה עושים (25 דקות)',x.todo)}
-${line('גרסה ליום קשה (10 דקות)',x.hard)}
-${line('איך יודעים שסיימתי',x.proof)}
-${x.src||m.more?`<div class="src">${sourceLine('המקור',x.src,'')}${moreSources(m.more)}</div>`:''}
-${m.text?`<details><summary>חומר לימוד</summary><div class="material" dir="auto">${esc(m.text)}</div></details>`:''}
-${m.test?`<details><summary>מבחן קצר</summary><div class="material" dir="auto">${esc(m.test)}</div>${m.answers?`<details><summary>תשובות</summary><div class="material" dir="auto">${esc(m.answers)}</div></details>`:''}</details>`:''}
-${canMark?`<div class="row"><button type="button" class="done-btn" data-act="done" data-id="${esc(id)}" data-v="${d?'':'Done'}" aria-pressed="${d}"${BUSY[id]==='busy'?' disabled':''}>${d?'בוצע ✓':'סימון: סיימתי'}</button></div>${busyNote(id)}`:''}
-</article>`}).join(''):`<p class="empty">${sessions.length?'לא נשארו מפגשים מהיום והלאה.':'עוד אין מפגשי לימוד.'}</p>`;
+  $('sessionList').innerHTML=list.length?list.map(x=>sessionCard(x,M,t)).join(''):`<p class="empty">${sessions.length?'לא נשארו מפגשים מהיום והלאה.':'עוד אין מפגשי לימוד.'}</p>`;
+}
+/* the topic's percent goes to Auto progress (%), next to its key in the summary block */
+async function writeTopic(name,pairs){
+  const {sprints,s2}=studyData(),tp=sprints.find(x=>x.name===name);if(!tp||s2<0)throw {code:'gone'};
+  const cols=pairs.map(([n])=>colIdx('study',n));if(cols.some(c=>c<0))throw {code:'no_col'};
+  const r=tp.row,row=(await src.readRange(`${qt(SHEET.study)}!A${r}:${letter(Math.max(s2,...cols))}${r}`))[0]||[];
+  if(norm(row[s2])!==norm(name))throw {code:'moved'};
+  const cur=R.study[r-1]||[];
+  for(let i=0;i<pairs.length;i++){await src.write(`${qt(SHEET.study)}!${letter(cols[i])}${r}`,[[pairs[i][1]]]);cur[cols[i]]=pairs[i][1]}
+  R.study[r-1]=cur;D.study=rows(R.study);src.after('study');
+}
+async function syncAuto(name){
+  if(!has('study','Auto progress'))return;
+  const t=topics().find(x=>x.name===name);if(!t||t.calc==null||t.auto===t.calc)return;
+  try{await writeTopic(name,[['Auto progress (%)',t.calc]])}catch(e){}
 }
 function renderGolden(){
   const el=$('goldList');
@@ -875,8 +955,10 @@ const parseId=id=>{const [k,r,...h]=String(id).split(':');return {k,r:Number(r),
 /* ---------- events ---------- */
 function fromHash(){
   let h=location.hash.slice(1);if(OLD[h]){h=OLD[h];try{history.replaceState(null,'','#'+h)}catch{}}
-  const m=h.match(/^job-([A-Za-z0-9]+)$/);
+  const m=h.match(/^job-([A-Za-z0-9]+)$/),st=h.match(/^study-(\d+)$/);
   if(m){S.tab='job';S.job=m[1]}
+  else if(st){S.tab='study-plan';S.topic=st[1]}
+  else if(h==='study-plan'){S.tab=h;S.topic=''}
   else if(VIEWS.some(v=>v[0]===h))S.tab=h;
   else if(!h)S.tab=S.tab==='job'?'board':S.tab;
 }
@@ -1011,16 +1093,52 @@ document.addEventListener('click',async e=>{
     if(await act(id,k,r,[[h,t]],'התשובה נשמרה, ואטפל בה בריצה הבאה')){delete S.drafts[id];save();render()}
     return;
   }
-  if(a==='done'){const {k,r,h}=parseId(b.dataset.id);act(b.dataset.id,k,r,[[h,b.dataset.v]],b.dataset.v?'סומן כבוצע':'הסימון בוטל',[[h,b.dataset.v?'':'Done']]);return}
+  if(a==='done'){const {k,r,h}=parseId(b.dataset.id),x=studyData().sessions.find(y=>y.r===r);if(await act(b.dataset.id,k,r,[[h,b.dataset.v]],b.dataset.v?'סומן כבוצע':'הסימון בוטל',[[h,b.dataset.v?'':'Done']])&&x){await syncAuto(x.sprint);render()}return}
+  if(a==='qz'){
+    const n=b.dataset.n,q=Number(b.dataset.q),o=Number(b.dataset.o),M=material(),x=studyData().sessions.find(y=>y.n===n);
+    S.quiz=S.quiz||{};const st=S.quiz[n]=S.quiz[n]||{a:[]};if(st.a[q]!=null)return;st.a[q]=o;S.openPlay=n+':q';save();
+    const qq=quizOf(M[n]),all=qq.every((y,i)=>st.a[i]!=null),got=qq.filter((y,i)=>st.a[i]===y.answer).length;
+    renderStudy();
+    if(all&&got>=Math.ceil(qq.length*2/3)&&x&&!isDone(x.status)&&has('study','Status')){
+      if(await act(`study:${x.r}:Status`,'study',x.r,[['Status','Done']],'עברת את הבוחן, והמפגש סומן כבוצע',[['Status','']])){await syncAuto(x.sprint);render()}
+    }
+    return;
+  }
+  if(a==='qzreset'){const n=b.dataset.n;if(S.quiz)delete S.quiz[n];S.openPlay=n+':q';save();renderStudy();return}
+  if(a==='gm'){
+    const n=b.dataset.n,g=gameOf(material()[n]);if(!g)return;
+    S.game=S.game||{};const st=S.game[n]=S.game[n]||{};st.t=1;S.openPlay=n+':g';const i=Number(b.dataset.i),side=b.dataset.side;
+    if(g.type==='match'){
+      st.ok=st.ok||[];
+      if(side==='l'){st.sel=i;st.miss=''}
+      else if(st.sel==null)st.miss='קודם בוחרים מושג מהטור הראשון.';
+      else if(st.sel===i){st.ok.push(i);st.sel=null;st.miss=''}
+      else{st.miss='זה לא ההסבר של המושג הזה. נסה הסבר אחר.'}
+    }else{
+      st.got=st.got||[];
+      if(g.items[i]===g.items[st.got.length]){st.got.push(i);st.miss=''}else st.miss='זה לא השלב הבא. נסה שלב אחר.';
+    }
+    save();renderStudy();return;
+  }
+  if(a==='gmreset'){const n=b.dataset.n;if(S.game)delete S.game[n];S.openPlay=n+':g';save();renderStudy();return}
+  if(a==='manual'){
+    const name=b.dataset.t,t=topics().find(x=>x.name===name);if(!t)return;
+    const mid=`topic:${name}:manual`,clear=!!b.dataset.clear,v=clear?'':String(S.drafts[mid]??'').trim();
+    let val='';if(!clear){const n=num(v);if(v===''||n==null||n<0||n>100){BUSY['topic:'+name]={err:'צריך מספר בין 0 ל-100.'};render();return}val=Math.round(n)}
+    BUSY['topic:'+name]='busy';render();
+    try{await writeTopic(name,[['Manual progress (%)',val]]);delete BUSY['topic:'+name];delete S.drafts[mid];save();render();toast(clear?'ההתקדמות חוזרת לחישוב מהבחנים':`ההתקדמות נשמרה: ${val}%`)}
+    catch(e){BUSY['topic:'+name]={err:WMSG[e?.code]||'לא הצלחתי לשמור בגיליון כרגע. אפשר לנסות שוב.'};render();if(e?.code==='moved'||e?.code==='gone')refresh()}
+    return;
+  }
   if(a==='sprint'){
-    const sp=b.dataset.sp;let n=Number(b.dataset.i);
-    const ss=studyData().sessions.filter(x=>x.sprint===sp);
+    const sp=b.dataset.sp,[tn,sn]=sp.includes('|')?[sp.slice(0,sp.indexOf('|')),sp.slice(sp.indexOf('|')+1)]:[sp,null];let n=Number(b.dataset.i);
+    const ss=studyData().sessions.filter(x=>x.sprint===tn&&(sn==null||(splitSession(x.session).sp||'')===sn));
     const cur=ss.filter(x=>isDone(x.status)).length;
     if(n===cur&&isDone(ss[n-1]?.status))n-=1;
     const ch=ss.map((x,i)=>[x,i<n?(isDone(x.status)?x.status:'Done'):'']).filter(([x,v])=>x.status!==v);
     if(!ch.length)return;
     BUSY['sprint:'+sp]='busy';render();
-    try{for(const [x,v] of ch)await writeCells('study',x.r,[['Status',v]]);delete BUSY['sprint:'+sp];render();toast(`ההתקדמות נשמרה: ${n} מתוך ${ss.length}`)}
+    try{for(const [x,v] of ch)await writeCells('study',x.r,[['Status',v]]);delete BUSY['sprint:'+sp];await syncAuto(tn);render();toast(`ההתקדמות נשמרה: ${n} מתוך ${ss.length}`)}
     catch(x){BUSY['sprint:'+sp]={err:WMSG[x?.code]||'לא הצלחתי לשמור בגיליון כרגע. אפשר לנסות שוב.'};render();if(x?.code==='moved'||x?.code==='gone')refresh()}
     return;
   }
@@ -1060,7 +1178,7 @@ document.addEventListener('change',e=>{
     act('stages','stages',r,[['Kind',v]],'הסימון נשמר',[['Kind',x.kraw]]);
   }
 });
-document.addEventListener('toggle',e=>{const d=e.target;if(d instanceof Element&&d.matches('details.cv')){const r=Number(d.dataset.cv);if(d.open)S.openCv=r;else if(S.openCv===r)S.openCv=null}},true);
+document.addEventListener('toggle',e=>{const d=e.target;if(d instanceof Element&&d.matches('details.play')){if(d.open)S.openPlay=d.dataset.play;else if(S.openPlay===d.dataset.play)S.openPlay=null;return}if(d instanceof Element&&d.matches('details.cv')){const r=Number(d.dataset.cv);if(d.open)S.openCv=r;else if(S.openCv===r)S.openCv=null}},true);
 document.addEventListener('focusout',()=>setTimeout(()=>{if(held&&!typing())render()},0));
 ['fam','area','lvl','st','cv','sort'].forEach(id=>$(id).addEventListener('change',()=>{S[id]=$(id).value;save();renderBoard()}));
 $('q').addEventListener('input',()=>{S.q=$('q').value;save();renderBoard()});

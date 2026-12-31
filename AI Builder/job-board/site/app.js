@@ -373,7 +373,7 @@ ${ppl.length?`<div class="people">${ppl.map(c=>`<article class="card person">
 ${c.role?`<p dir="auto"><b>מקצוע:</b> <bdi>${esc(c.role)}</bdi></p>`:''}
 ${(c.about||c.how)?`<p dir="auto">${esc(c.about||c.how)}</p>`:''}
 <p>קשר קודם: ${contacted(c)?'<span class="yes">כן</span>':'<span class="no">עוד לא</span>'}${contactNote(c)?` · <bdi>${esc(contactNote(c))}</bdi>`:''}</p>
-${isLinkedIn(c.profile)?`<div class="row">${aBtn(c.profile,'הפרופיל בלינקדאין')}</div>`:''}
+${isLinkedIn(c.profile)?`<div class="row">${aBtn(c.profile,/^\/search\//i.test(pathOf(c.profile))?'חיפוש בלינקדאין':'הפרופיל בלינקדאין')}</div>`:''}
 </article>`).join('')}</div>`:'<p class="empty">עוד לא נמצאו אנשי קשר למשרה הזו.</p>'}`;
 }
 function renderTcv(){

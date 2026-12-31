@@ -22,7 +22,7 @@ const KEY='jobboard.v1';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const D={},R={},T={},BUSY={};
-let S={tab:'board',job:0,q:'',fam:'',area:'',lvl:'',st:'',cv:'',sort:'pri',studyAll:false,showRm:false,drafts:{}};
+let S={tab:'board',job:0,q:'',fam:'',area:'',lvl:'',st:'',cv:'',sort:'pri',studyAll:false,showRm:false,showRmAside:false,drafts:{}};
 let E={},src=null,err=null,stale=false,held=false,toastT=0;
 
 /* ---------- small helpers ---------- */
@@ -168,9 +168,9 @@ function tcvVisible(){const s=sentKeys(),g=goneKeys();return tcvs().filter(x=>!x
 const verdict=v=>{for(const [re,he,c] of VERDICT)if(re.test(v||''))return [he,c];return [v||'לא נבדק','']};
 function aside(){
   return (D.aside||[]).map(o=>({r:o._r,company:col(o,'Company'),role:col(o,'Role'),loc:col(o,'Location'),match:num(col(o,'Match')),
-    reason:col(o,'Reason'),link:col(o,'Job link'),back:flagged(col(o,'Back to Board'))}));
+    reason:col(o,'Reason'),link:col(o,'Job link'),id:col(o,'Job ID'),backv:col(o,'Back to Board'),back:flagged(col(o,'Back to Board')),rm:col(o,'Remove'),removed:flagged(col(o,'Remove'))}));
 }
-function asideTop(){const g=goneKeys();return aside().filter(x=>!isGone(g,x)).sort((a,b)=>(b.match??-1)-(a.match??-1)).slice(0,10)}
+function asideTop(all){const g=goneKeys();return aside().filter(x=>!isGone(g,x)&&(all||!x.removed||BUSY[`aside:${x.r}:Remove`])).sort((a,b)=>(b.match??-1)-(a.match??-1)).slice(0,10)}
 function gaps(){
   return (D.gaps||[]).map(o=>({rank:num(col(o,'Rank')),week:col(o,'Week of','Updated'),name:col(o,'Gap'),text:col(o,'The gap (up','The gap ('),why:col(o,'Why now'),
     prog:num(col(o,'Progress (%)','Progress'))})).filter(x=>x.name).sort((a,b)=>(a.rank??999)-(b.rank??999)).slice(0,10);
@@ -445,16 +445,24 @@ ${canRm?removeArea(id,x.removed,'להסיר את התהליך מהלשונית? 
 function renderAside(){
   const el=$('asideList');
   if(!D.aside){el.innerHTML='<p class="empty">קורא…</p>';return}
-  const canBack=has('aside','Back to Board');
-  const l=asideTop();
-  el.innerHTML=l.length?l.map(x=>{const id=`aside:${x.r}:Back to Board`;
-  return `<article class="job">
-<div class="jh"><div><h3 dir="auto">${esc(x.role||'תפקיד בלי שם')}</h3><p class="co" dir="auto">${esc(x.company)}</p>${x.loc?`<p class="meta"><bdi>${esc(x.loc)}</bdi></p>`:''}</div>
+  const canBack=has('aside','Back to Board'),canRm=has('aside','Remove');
+  const nrm=asideTop(true).filter(x=>x.removed).length;
+  const l=asideTop(S.showRmAside).sort((a,b)=>a.removed-b.removed);
+  const head=nrm?`<p class="count">${nrm} הוסרו מכאן <button type="button" class="ghost" data-act="showrmaside" style="min-height:32px;padding:0 10px;font-size:14px">${S.showRmAside?'הסתרה':'הצגה'}</button></p>`:'';
+  el.innerHTML=head+(l.length?l.map(x=>{const bid=`aside:${x.r}:Back to Board`,rid=`aside:${x.r}:Remove`;
+  let ctl='';
+  if(BUSY[bid]==='busy'||BUSY[rid]==='busy')ctl='<p class="small">שומר בגיליון…</p>';
+  else if(x.removed)ctl=`<div class="box"><p>${esc(rmLabel(x.rm))}: הוסרה מכל הרשימות. הריצה הבאה תמחק אותה מהגיליון.</p><div class="row"><button type="button" data-act="unmark" data-id="${esc(rid)}">ביטול הסימון</button>${canBack?`<button type="button" class="pop" data-act="back" data-id="${esc(bid)}">החזרה ללוח במקום</button>`:''}</div></div>`;
+  else if(x.back&&BUSY[rid]!=='confirm')ctl=`<div class="box"><p>תחזור ללוח בריצה הבאה.</p><div class="row"><button type="button" data-act="unmark" data-id="${esc(bid)}">ביטול</button>${canRm?`<button type="button" class="warn" data-act="ask" data-id="${esc(rid)}">הסרה במקום</button>`:''}</div></div>`;
+  else if(BUSY[rid]==='confirm')ctl=`<div class="box"><p>למה להסיר את המשרה?</p><div class="row"><button type="button" class="pop" data-act="asrm" data-v="inactive" data-id="${esc(rid)}">משרה לא פעילה</button><button type="button" class="pop" data-act="asrm" data-v="nofit" data-id="${esc(rid)}">משרה לא מתאימה</button><button type="button" data-act="no" data-id="${esc(rid)}">ביטול</button></div><p class="small">המשרה תרד מכל הרשימות.</p></div>`;
+  else ctl=`${busyNote(bid)}${busyNote(rid)}<div class="row">${canBack?`<button type="button" class="pop" data-act="back" data-id="${esc(bid)}">החזרה ללוח</button>`:''}${canRm?`<button type="button" class="warn" data-act="ask" data-id="${esc(rid)}">הסרה</button>`:''}</div>`;
+  return `<article class="job${x.removed?' dim':''}">
+<div class="jh"><div>${x.removed?`<div class="tags"><span class="chip hot">${esc(rmLabel(x.rm))}</span></div>`:''}<h3 dir="auto">${esc(x.role||'תפקיד בלי שם')}</h3><p class="co" dir="auto">${esc(x.company)}</p>${x.loc?`<p class="meta"><bdi>${esc(x.loc)}</bdi></p>`:''}</div>
 <div class="meters">${meter('התאמה לקורות החיים',x.match)}</div>
 <div class="links">${aBtn(x.link,'המודעה')}</div></div>
 <div class="jb">${line('למה היא כאן',x.reason||'לא נכתבה סיבה')}
-${canBack?(BUSY[id]==='busy'?busyNote(id):x.back?`<div class="box"><p>תחזור ללוח בריצה הבאה.</p><div class="row"><button type="button" data-act="unmark" data-id="${esc(id)}">ביטול</button></div></div>`:`${busyNote(id)}<div class="row"><button type="button" class="pop" data-act="back" data-id="${esc(id)}">החזרה ללוח</button></div>`):''}
-</div></article>`}).join(''):'<p class="empty">אין משרות בצד.</p>';
+${canBack||canRm?ctl:''}
+</div></article>`}).join(''):'<p class="empty">אין משרות בצד.</p>');
 }
 function renderGaps(){
   const el=$('gapList');
@@ -720,7 +728,19 @@ document.addEventListener('click',async e=>{
   if(a==='no'){delete BUSY[b.dataset.id];render();return}
   if(a==='yes'){const {k,r,h}=parseId(b.dataset.id);act(b.dataset.id,k,r,[[h,'Remove']],'סומן להסרה',[[h,'']]);return}
   if(a==='unmark'){const {k,r,h}=parseId(b.dataset.id);act(b.dataset.id,k,r,[[h,'']],'הסימון בוטל');return}
-  if(a==='back'){const {k,r,h}=parseId(b.dataset.id);act(b.dataset.id,k,r,[[h,'Back']],'המשרה תחזור ללוח בריצה הבאה',[[h,'']]);return}
+  if(a==='back'){
+    const {k,r,h}=parseId(b.dataset.id),x=aside().find(y=>y.r===r);
+    const pairs=[[h,'Back']],undo=[[h,x?.backv||'']];
+    if(x?.rm&&has('aside','Remove')){pairs.push(['Remove',''],);undo.push(['Remove',x.rm])}
+    act(b.dataset.id,k,r,pairs,'המשרה תחזור ללוח בריצה הבאה',undo);return;
+  }
+  if(a==='asrm'){
+    const id=b.dataset.id,{k,r,h}=parseId(id),x=aside().find(y=>y.r===r),[val,he]=RM_WHY[b.dataset.v]||[];if(!val)return;
+    const pairs=[[h,val]],undo=[[h,x?.rm||'']];
+    if(x?.backv&&has('aside','Back to Board')){pairs.push(['Back to Board','']);undo.push(['Back to Board',x.backv])}
+    act(id,k,r,pairs,`${he}: המשרה הוסרה מכל הרשימות`,undo);return;
+  }
+  if(a==='showrmaside'){S.showRmAside=!S.showRmAside;save();renderAside();return}
   if(a==='approve'){const {k,r,h}=parseId(b.dataset.id);act(b.dataset.id,k,r,[[h,'מאשר']],'האישור נשמר');return}
   if(a==='send'){
     const id=b.dataset.id,{k,r,h}=parseId(id),t=(S.drafts[id]||'').trim();

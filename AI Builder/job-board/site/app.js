@@ -6,10 +6,10 @@
 const CFG=window.JOB_BOARD||{};
 const SID=String(CFG.sheetId||'').trim();
 const SHEET={board:'Board',iv:'Interviews',tcv:'Tailored CVs',contacts:'Contacts',gaps:'Gaps',study:'Study plan',material:'Study material',golden:'Golden set',aside:'Set aside',profile:'Search profile'};
-const LAST={board:'Z1000',iv:'Z300',tcv:'Z500',contacts:'Z1000',gaps:'Z200',study:'T400',material:'J400',golden:'N200',aside:'Z1000',profile:'C60'};
+const LAST={board:'AZ1000',iv:'AZ300',tcv:'AZ500',contacts:'AZ1000',gaps:'AZ200',study:'AZ400',material:'AZ400',golden:'AZ200',aside:'AZ1000',profile:'C60'};
 const KEYS=Object.keys(SHEET),OPTIONAL=new Set(['material']);
-const VIEWS=[['board','לוח המשרות','board'],['tailored-cvs','קורות חיים מותאמים','tcv'],['interviews','ראיונות','iv'],['set-aside','הונחו בצד','aside'],['skill-gaps','פערי מיומנויות','gaps'],['study-plan','תוכנית לימוד','study'],['golden-set','סט הזהב','golden']];
-const OLD={gaps:'skill-gaps',contacts:'board',inbox:'board',activity:'board'};
+const VIEWS=[['board','לוח המשרות','board'],['interviews','ראיונות ומבחנים','iv'],['set-aside','הונחו בצד','aside'],['skill-gaps','פערי מיומנויות','gaps'],['study-plan','תוכנית לימוד','study'],['golden-set','סט הזהב','golden']];
+const OLD={gaps:'skill-gaps',contacts:'board',inbox:'board',activity:'board','tailored-cvs':'board'};
 const STAGES=['Not sent','Sent','Phone interview','HR interview','Professional interview','Test','Professional interview 2'];
 const STAGES_HE=['לא נשלח','נשלח','ראיון טלפוני','ראיון HR','ראיון מקצועי','מבחן','ראיון מקצועי 2'];
 const VERDICT=[[/^ready|^מוכן/i,'מוכן לשליחה','ok'],[/no change|אין צורך/i,'אין צורך בשינוי','ok'],[/needs your|צריך את/i,'צריך את התשובה שלך','hot'],[/don.?t send|לא לשלוח/i,'לא לשלוח','hot'],[/not tailored|לא הותאם/i,'לא הותאם',''],[/cv to build|ממתין לבנייה/i,'ממתין לבנייה','']];
@@ -18,6 +18,7 @@ const RM_WHY={inactive:['Remove: inactive','משרה לא פעילה'],nofit:['R
 function rmLabel(v){if(/^remove:\s*inactive/i.test(v))return 'משרה לא פעילה';if(/^remove:\s*not a fit/i.test(v))return 'משרה לא מתאימה';if(/^partial fit/i.test(v)){const t=String(v).replace(/^partial fit\s*:?\s*/i,'');return 'מתאימה חלקית'+(t?': '+t:'')}return 'הוסרה'}
 const NOCHANGE=/no change|אין צורך/i,DONTSEND=/don.?t send|לא לשלוח/i,CLOSED=/closed|סגור/i,READY=/^ready|^מוכן|no change|אין צורך/i;
 const TAGS=['מתאים לי','גבולי','לא מתאים','מעניין אותי','רחוק מדי','בכיר מדי','חסר לי כלי'];
+const FIT_TAGS=['מתאים לי','גבולי','לא מתאים'];
 const KEY='jobboard.v1';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -151,7 +152,7 @@ function ivLive(){const g=goneKeys();return interviews().filter(x=>!isGone(g,x))
 function tcvs(){
   return (D.tcv||[]).map(o=>({r:o._r,date:col(o,'Date'),company:col(o,'Company'),role:col(o,'Role'),link:col(o,'Job link'),tag:col(o,'Tag'),base:col(o,'Base CV'),
     match:col(o,'Match after'),file:col(o,'Tailored CV'),verdict:col(o,'QA verdict'),changed:col(o,'What the Resume','What changed'),note:col(o,'QA note'),
-    ad:col(o,'Ad checked'),reply:col(o,'Your reply'),id:col(o,'Job ID'),removed:flagged(col(o,'Remove'))}));
+    ad:col(o,'Ad checked'),reply:col(o,'Your reply'),after:col(o,'Changes after feedback'),id:col(o,'Job ID'),removed:flagged(col(o,'Remove'))}));
 }
 function goneKeys(){
   const s=new Set();
@@ -218,7 +219,7 @@ function renderBand(){
   const ready=tcvVisible().filter(x=>READY.test(x.verdict)).length;
   const steps=[['בלוח',live.length],['קו״ח מוכנים',ready],['נשלחו',js.filter(j=>j.si>=1).length],['בתהליך ראיונות',inIv.size]];
   const due=js.filter(isDue).length;
-  $('funnel').innerHTML=steps.map(([l,n])=>`<li><b>${loaded?n:'–'}</b><span>${l}</span></li>`).join('')+(due?`<li class="hot"><b>${due}</b><span>מעקב להיום</span></li>`:'');
+  $('funnel').innerHTML=steps.map(([l,n])=>`<li><b>${loaded?n:'–'}</b><span>${l}</span></li>`).join('');
   const ts=Object.values(T);
   let sub='קורא את הגיליון שלך…';
   if(ts.length)sub=`מתעדכן מהגיליון שלך · עודכן ב-${when(Math.min(...ts))}`;
@@ -278,7 +279,7 @@ function toast(text,undo){
 }
 
 /* ---------- views ---------- */
-const RENDER={board:()=>renderBoard(),'tailored-cvs':()=>renderTcv(),interviews:()=>renderIv(),'set-aside':()=>renderAside(),'skill-gaps':()=>renderGaps(),'study-plan':()=>renderStudy(),'golden-set':()=>renderGolden(),job:()=>renderJob()};
+const RENDER={board:()=>renderBoard(),interviews:()=>renderIv(),'set-aside':()=>renderAside(),'skill-gaps':()=>renderGaps(),'study-plan':()=>renderStudy(),'golden-set':()=>renderGolden(),job:()=>renderJob()};
 function typing(){const a=document.activeElement;return !!(a&&a.closest&&a.closest('main')&&/^(TEXTAREA|INPUT)$/.test(a.tagName)&&(a.dataset.draft||a.dataset.gold||a.closest('section:not(#v-board)')))}
 function render(){
   renderBand();renderTabs();renderMsg();
@@ -313,10 +314,10 @@ function removeArea(id,removed,question,doneText,yesLabel,btnLabel){
   return `${busyNote(id)}<div class="row"><button type="button" class="warn" data-act="ask" data-id="${esc(id)}">${esc(btnLabel)}</button></div>`;
 }
 const routeId=j=>/^[A-Za-z][A-Za-z0-9]*$/.test(j.id||'')?j.id:String(j.r);
-function jobLinks(j){
+function jobLinks(j,cv){
   const [lu,ll]=liJob(j),[cu,cl]=liCo(j.company,j.coli);
   const n=peopleFor(j).filter(known).length;
-  return `<div class="links">${aBtn(j.link,'המודעה')}${aBtn(lu,ll)}${aBtn(cu,cl)}<a class="btn pop" href="#job-${esc(routeId(j))}">אנשי קשר${n?` (${n})`:''}</a></div>`;
+  return `<div class="links">${cv?aBtn(cv.file,'קורות החיים למשרה'):''}${aBtn(j.link,'המודעה')}${aBtn(lu,ll)}${aBtn(cu,cl)}<a class="btn pop" href="#job-${esc(routeId(j))}">אנשי קשר${n?` (${n})`:''}</a></div>`;
 }
 function boardRemove(j,id){
   const b=BUSY[id];
@@ -327,7 +328,7 @@ function boardRemove(j,id){
   return `${busyNote(id)}<div class="row"><button type="button" class="warn" data-act="ask" data-id="${esc(id)}">הסרה מהלוח</button></div>`;
 }
 function strip(j){
-  const id=`board:${j.r}:Remove`;
+  const id=`board:${j.r}:Remove`,cv=tcvFor(j);
   return `<article class="job${j.closed||j.removed?' dim':''}">
 <div class="jh">
  <div>
@@ -340,12 +341,13 @@ function strip(j){
   ${meter('התאמה לקורות החיים'+(j.met?` · ${ofHe(j.met)} דרישות`:''),j.match)}
   ${stageMeter('board',j.r,j.status,j.si,has('board','Status')&&!j.removed)}
  </div>
- ${jobLinks(j)}
+ ${jobLinks(j,cv)}
 </div>
 <div class="jb">
  ${j.close?line('סיבת הסגירה',j.close):''}
  ${line('הצעד הבא',j.next)}
  ${line('מה לבדוק',j.gap)}
+ ${cvBox(j,cv)}
  ${dlist([['דרישות החובה במודעה',j.must],['קורות החיים המתאימים',j.cv],['מכתב מקדים',j.letter],['מקור',j.source],['נמצאה',fmt(j.found)],['נבדקה לאחרונה',fmt(j.checked)],['תאריך מעקב',fmt(j.follow)]])}
  ${has('board','Remove')?boardRemove(j,id):''}
 </div>
@@ -379,13 +381,13 @@ function renderJob(){
   const j=jobs().find(x=>routeId(x)===String(S.job));
   if(!D.board){el.innerHTML='<p class="empty">קורא…</p>';return}
   if(!j||j.gone){el.innerHTML='<a class="btn back" href="#board">חזרה ללוח</a><p class="empty">'+(j?'המשרה הזו הוסרה מכל הרשימות.':'המשרה הזו כבר לא נמצאת בלוח.')+'</p>';return}
-  const all=peopleFor(j),ppl=all.filter(known),apply=all.find(c=>c.apply)?.apply;
+  const all=peopleFor(j),ppl=all.filter(known),apply=all.find(c=>c.apply)?.apply,cv=tcvFor(j);
   const [lu,ll]=liJob(j),[cu,cl]=liCo(j.company,j.coli);
   el.innerHTML=`<a class="btn back" href="#board">חזרה ללוח</a>
 <article class="job"><div class="jh"><div><h3 dir="auto">${esc(j.role)}</h3><p class="co" dir="auto">${esc(j.company)}</p><p class="meta"><bdi>${esc(j.loc||'מיקום לא צוין')}</bdi></p></div>
 <div class="meters">${meter('התאמה לקורות החיים',j.match)}</div>
-<div class="links">${aBtn(j.link,'המודעה')}${aBtn(lu,ll)}${aBtn(cu,cl)}</div></div>
-${apply?`<div class="jb">${line('הדרך הטובה להגיש',apply)}</div>`:''}</article>
+<div class="links">${cv?aBtn(cv.file,'קורות החיים למשרה'):''}${aBtn(j.link,'המודעה')}${aBtn(lu,ll)}${aBtn(cu,cl)}</div></div>
+${(apply||cv)?`<div class="jb">${apply?line('הדרך הטובה להגיש',apply):''}${cvBox(j,cv)}</div>`:''}</article>
 <h2 style="margin-top:24px">אנשי קשר למשרה</h2>
 ${ppl.length?`<div class="people">${ppl.map(c=>`<article class="card person">
 <h3 dir="auto">${esc(c.name)}</h3>
@@ -395,23 +397,23 @@ ${(c.about||c.how)?`<p dir="auto">${esc(c.about||c.how)}</p>`:''}
 ${isLinkedIn(c.profile)?`<div class="row">${aBtn(c.profile,/^\/search\//i.test(pathOf(c.profile))?'חיפוש בלינקדאין':'הפרופיל בלינקדאין')}</div>`:''}
 </article>`).join('')}</div>`:'<p class="empty">עוד לא נמצאו אנשי קשר למשרה הזו.</p>'}`;
 }
-function renderTcv(){
-  const el=$('tcvList');
-  if(!D.tcv){el.innerHTML='<p class="empty">קורא…</p>';return}
-  const canRm=has('tcv','Remove'),canReply=has('tcv','Your reply');
-  const l=tcvVisible().sort((a,b)=>DONTSEND.test(a.verdict)-DONTSEND.test(b.verdict)||(b.date||'').localeCompare(a.date||''));
-  el.innerHTML=l.length?l.map(x=>{const [vh,vc]=verdict(x.verdict),nochange=NOCHANGE.test(x.verdict);const id=`tcv:${x.r}:Remove`,rid=`tcv:${x.r}:Your reply`;
-  return `<article class="job${DONTSEND.test(x.verdict)?' dim':''}">
-<div class="jh"><div><div class="tags"><span class="chip ${vc}">${esc(vh)}</span>${x.match?`<span class="small">התאמה אחרי הבדיקה: ${esc(ofHe(x.match))}</span>`:''}</div>
-<h3 dir="auto">${esc(x.role)}</h3><p class="co" dir="auto">${esc(x.company)}</p>${x.base?`<p class="meta">נבנה מתוך: <bdi>${esc(x.base)}</bdi></p>`:''}</div>
-<div></div>
-<div class="links">${aBtn(x.file,'קורות החיים המותאמים','pop')}${aBtn(x.link,'המודעה')}</div></div>
-<div class="jb">
+function tcvFor(j){
+  const L=norm(j.link),K=jobKey(j.company,j.role),I=norm(j.id);
+  const l=tcvs().filter(x=>!x.removed);
+  return l.find(x=>I&&norm(x.id)===I)||l.find(x=>!x.id&&L&&norm(x.link)===L)||l.find(x=>!x.id&&jobKey(x.company,x.role)===K)||null;
+}
+function cvBox(j,x){
+  if(!x)return '';
+  const [vh,vc]=verdict(x.verdict),nochange=NOCHANGE.test(x.verdict),rid=`tcv:${x.r}:Your reply`;
+  return `<details class="cv"${S.openCv===x.r?' open':''} data-cv="${x.r}"><summary>קורות החיים למשרה · <span class="chip ${vc}">${esc(vh)}</span>${x.match?` <span class="small">התאמה אחרי הבדיקה: ${esc(ofHe(x.match))}</span>`:''}</summary>
+<div class="jb" style="border:0;padding-top:6px">
+${x.base?`<p class="small">נבנו מתוך: <bdi>${esc(x.base)}</bdi></p>`:''}
 ${x.note?(nochange?line('למה אין צורך בשינוי',x.note):`<p class="ask"><span>מה לבדוק לפני השליחה</span><bdi>${esc(x.note)}</bdi></p>`):''}
-${dlist([['מה שונה בקורות החיים',x.changed],['המודעה נבדקה',x.ad],['תגיות',x.tag],['תאריך',fmt(x.date)]])}
-${canReply?replyBox(rid,x.reply,nochange):''}
-${canRm?removeArea(id,x.removed,'להסיר את המשרה מהלשונית? היא תימחק לגמרי בריצה הבאה.','סומנה להסרה. היא תימחק בריצה הבאה.','הסרה','הסרה: לא רלוונטי'):''}
-</div></article>`}).join(''):'<p class="empty">אין כרגע קורות חיים מותאמים שמחכים לשליחה.</p>';
+${line('מה שונה בקורות החיים',x.changed)}
+${line('מה שיניתי אחרי ההערות שלך',x.after)}
+<div class="row">${aBtn(x.file,'פתיחת קורות החיים','pop')}</div>
+${has('tcv','Your reply')?replyBox(rid,x.reply,nochange):''}
+</div></details>`;
 }
 function replyBox(id,reply,nochange){
   const d=S.drafts[id]??'';
@@ -439,7 +441,7 @@ ${line('עדכון אחרון',x.news)}
 ${line('הצעד הבא',x.next)}
 ${x.ask?`<p class="ask"><span>שאלה אליך</span><bdi>${esc(x.ask)}</bdi></p>`:''}
 ${dlist([['מתי ואיך הגשת',x.applied],['איפה נמצאה',x.found],['תוכנית הכנה לראיון',x.prep],['אנשים',x.people],['מה עבד ומה לשנות',x.fs],['נבדק לאחרונה',fmt(x.checked)]])}
-${canRm?removeArea(id,x.removed,'להסיר את התהליך מהלשונית? הוא יימחק לגמרי בריצה הבאה.','סומן להסרה. הוא יימחק בריצה הבאה.','הסרה','הסרה: לא רלוונטי'):''}
+${canRm?removeArea(id,x.removed,'להסיר את התהליך מהלשונית? הוא יימחק לגמרי בריצה הבאה.','סומן להסרה. הוא יימחק בריצה הבאה.','הסרה','הסרה'):''}
 </div></article>`}).join(''):'<p class="empty">עוד אין ראיונות. משרה שמתקדמת אחרי ״נשלח״ תופיע כאן.</p>';
 }
 function renderAside(){
@@ -539,7 +541,7 @@ function renderGolden(){
 ${x.swap?`<p class="ask"><span>הצעה להחלפה במשרה שמייצגת אותך יותר</span><bdi>${esc(x.swap)}</bdi></p>`:''}
 ${canScore?`<div class="gform">
 <label>הציון שלך (1 עד 100)<span class="score"><input type="range" id="gr-${x.r}" min="1" max="100" value="${esc(num(sc)??50)}" data-gold="${x.r}" data-f="score" aria-label="הציון שלך"><input type="number" id="gn-${x.r}" min="1" max="100" inputmode="numeric" value="${esc(sc??'')}" data-gold="${x.r}" data-f="score" placeholder="–"></span></label>
-${canTag?`<div><p class="small" style="color:var(--jmute)">תגיות</p><div class="tagset">${TAGS.map(t=>`<button type="button" data-act="tag" data-r="${x.r}" data-t="${esc(t)}" aria-pressed="${picked.has(t)}">${esc(t)}</button>`).join('')}</div>
+${canTag?`<div><p class="small" style="color:var(--jmute)">תגיות</p><div class="tagset">${TAGS.filter(t=>!FIT_TAGS.includes(t)||!FIT_TAGS.some(f=>f!==t&&picked.has(f))).map(t=>`<button type="button" data-act="tag" data-r="${x.r}" data-t="${esc(t)}" aria-pressed="${picked.has(t)}">${esc(t)}</button>`).join('')}</div>
 <input type="text" id="gt-${x.r}" value="${esc(tg||'')}" data-gold="${x.r}" data-f="tags" placeholder="תגיות משלך, מופרדות בפסיק" style="margin-top:8px"></div>`:''}
 <label>הערה<textarea id="gx-${x.r}" data-gold="${x.r}" data-f="note" placeholder="מה הכריע את הציון?">${esc(nt||'')}</textarea></label>
 <div class="row"><button type="button" class="pop" data-act="gsave" data-r="${x.r}"${BUSY[id]==='busy'?' disabled':''}>שמירה</button></div>${busyNote(id)}
@@ -684,7 +686,7 @@ const parseId=id=>{const [k,r,...h]=String(id).split(':');return {k,r:Number(r),
 
 /* ---------- events ---------- */
 function fromHash(){
-  let h=location.hash.slice(1);h=OLD[h]||h;
+  let h=location.hash.slice(1);if(OLD[h]){h=OLD[h];try{history.replaceState(null,'','#'+h)}catch{}}
   const m=h.match(/^job-([A-Za-z0-9]+)$/);
   if(m){S.tab='job';S.job=m[1]}
   else if(VIEWS.some(v=>v[0]===h))S.tab=h;
@@ -765,7 +767,7 @@ document.addEventListener('click',async e=>{
   if(a==='tag'){
     const r=b.dataset.r,id='golden:'+r,x=golden().find(g=>String(g.r)===r);const dr=S.drafts[id]=S.drafts[id]||{};
     const set=String(dr.tags??x?.tags??'').split(',').map(s=>s.trim()).filter(Boolean);const t=b.dataset.t;
-    const i=set.indexOf(t);if(i<0)set.push(t);else set.splice(i,1);dr.tags=set.join(', ');save();renderGolden();return;
+    const i=set.indexOf(t);if(i<0){if(FIT_TAGS.includes(t))for(const f of FIT_TAGS){const j=set.indexOf(f);if(j>=0)set.splice(j,1)}set.push(t)}else set.splice(i,1);dr.tags=set.join(', ');save();renderGolden();return;
   }
   if(a==='gsave'){
     const r=Number(b.dataset.r),id='golden:'+r,x=golden().find(g=>g.r===r),dr=S.drafts[id]||{};
@@ -786,6 +788,7 @@ document.addEventListener('input',e=>{
     if(t.dataset.f==='score'){const o=t.type==='range'?$('gn-'+r):$('gr-'+r);if(o&&t.value)o.value=t.value}
   }
 });
+document.addEventListener('toggle',e=>{const d=e.target;if(d instanceof Element&&d.matches('details.cv')){const r=Number(d.dataset.cv);if(d.open)S.openCv=r;else if(S.openCv===r)S.openCv=null}},true);
 document.addEventListener('focusout',()=>setTimeout(()=>{if(held&&!typing())render()},0));
 ['fam','area','lvl','st','cv','sort'].forEach(id=>$(id).addEventListener('change',()=>{S[id]=$(id).value;save();renderBoard()}));
 $('q').addEventListener('input',()=>{S.q=$('q').value;save();renderBoard()});

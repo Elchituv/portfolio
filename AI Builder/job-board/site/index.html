@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>לוח המשרות</title>
-<meta name="claude:search" content="A personal job-search board in Hebrew that reads a Google Sheet of job openings and shows each job as a dark full-width strip with a coloured match bar, a clickable hiring-stage bar and links to the ad and LinkedIn, plus a page of contacts per job. Tabs cover tailored CVs with reply boxes, interviews, set-aside jobs, the top skill gaps, a sprint study plan with progress and a golden set of jobs to rate and tag. Light apricot page with navy job cards, like a personal applicant tracking system.">
+<meta name="claude:search" content="A personal job-search board in Hebrew that reads a Google Sheet of job openings and shows each job as a dark full-width strip with a coloured match bar, a clickable hiring-stage bar and links to the ad and LinkedIn, plus a page of contacts per job. Each job also opens its tailored CV with a reply box. Tabs cover interviews and tests, set-aside jobs, the top skill gaps, a sprint study plan with progress and a golden set of jobs to rate and tag. Light apricot page with navy job cards, like a personal applicant tracking system.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Rubik:wght@500;700&display=swap" rel="stylesheet">
@@ -52,15 +52,9 @@
     <div class="list" id="jobList"></div>
   </section>
 
-  <section id="v-tailored-cvs" hidden>
-    <h2>קורות חיים מותאמים</h2>
-    <p class="lead">קורות חיים שהותאמו ונבדקו לכל משרה חזקה. משרה ששלחת אליה קורות חיים יורדת מכאן.</p>
-    <div class="list" id="tcvList"></div>
-  </section>
-
   <section id="v-interviews" hidden>
-    <h2>ראיונות</h2>
-    <p class="lead">כל תהליך שהתקדם מעבר לשליחת קורות החיים, עם הצעד הבא ואיך להתכונן.</p>
+    <h2>ראיונות ומבחנים</h2>
+    <p class="lead">כל ראיון או מבחן שמחכה לך, עם הצעד הבא ואיך להתכונן.</p>
     <div class="list" id="ivList"></div>
   </section>
 

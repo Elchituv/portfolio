@@ -13,13 +13,16 @@ const OLD={gaps:'skill-gaps',contacts:'board',inbox:'board',activity:'board'};
 const STAGES=['Not sent','Sent','Phone interview','HR interview','Professional interview','Test','Professional interview 2'];
 const STAGES_HE=['לא נשלח','נשלח','ראיון טלפוני','ראיון HR','ראיון מקצועי','מבחן','ראיון מקצועי 2'];
 const VERDICT=[[/^ready|^מוכן/i,'מוכן לשליחה','ok'],[/no change|אין צורך/i,'אין צורך בשינוי','ok'],[/needs your|צריך את/i,'צריך את התשובה שלך','hot'],[/don.?t send|לא לשלוח/i,'לא לשלוח','hot'],[/not tailored|לא הותאם/i,'לא הותאם',''],[/cv to build|ממתין לבנייה/i,'ממתין לבנייה','']];
+const GONE=/^remove:\s*(inactive|not a fit)/i;
+const RM_WHY={inactive:['Remove: inactive','משרה לא פעילה'],nofit:['Remove: not a fit','משרה לא מתאימה']};
+function rmLabel(v){if(/^remove:\s*inactive/i.test(v))return 'משרה לא פעילה';if(/^remove:\s*not a fit/i.test(v))return 'משרה לא מתאימה';if(/^partial fit/i.test(v)){const t=String(v).replace(/^partial fit\s*:?\s*/i,'');return 'מתאימה חלקית'+(t?': '+t:'')}return 'הוסרה'}
 const NOCHANGE=/no change|אין צורך/i,DONTSEND=/don.?t send|לא לשלוח/i,CLOSED=/closed|סגור/i,READY=/^ready|^מוכן|no change|אין צורך/i;
 const TAGS=['מתאים לי','גבולי','לא מתאים','מעניין אותי','רחוק מדי','בכיר מדי','חסר לי כלי'];
 const KEY='jobboard.v1';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const D={},R={},T={},BUSY={};
-let S={tab:'board',job:0,q:'',fam:'',area:'',lvl:'',st:'',cv:'',sort:'pri',studyAll:false,drafts:{}};
+let S={tab:'board',job:0,q:'',fam:'',area:'',lvl:'',st:'',cv:'',sort:'pri',studyAll:false,showRm:false,drafts:{}};
 let E={},src=null,err=null,stale=false,held=false,toastT=0;
 
 /* ---------- small helpers ---------- */
@@ -109,7 +112,7 @@ function jobs(){
       letter:col(o,'Best cover'),gap:col(o,'Gap'),link:col(o,'Job link'),source:col(o,'Source'),
       li:col(o,'LinkedIn job'),coli:col(o,'Company LinkedIn'),id:col(o,'Job ID'),
       found:col(o,'Date found'),checked:col(o,'Last checked'),status,si,known:sIdx(status)>=0,next:col(o,'Next step'),
-      follow:col(o,'Follow-up'),close,closed:!!close,removed:/^remove/i.test(col(o,'Remove'))};
+      follow:col(o,'Follow-up'),close,closed:!!close,rm:col(o,'Remove'),removed:flagged(col(o,'Remove')),gone:GONE.test(col(o,'Remove'))};
   });
 }
 const isDue=j=>isDate(j.follow)&&j.follow.slice(0,10)<=todayStr()&&!j.closed&&!j.removed;
@@ -143,23 +146,31 @@ function interviews(){
     stage:col(o,'Stage'),open:col(o,'Open or closed'),news:col(o,'Last news'),next:col(o,'Next step'),prep:col(o,'Interview prep'),
     people:col(o,'People'),fs:col(o,'Failures'),ask:col(o,'Confirm with you'),checked:col(o,'Last checked'),removed:flagged(col(o,'Remove'))})).map(x=>({...x,closed:CLOSED.test(x.open)}));
 }
+function ivLive(){const g=goneKeys();return interviews().filter(x=>!isGone(g,x))
+}
 function tcvs(){
   return (D.tcv||[]).map(o=>({r:o._r,date:col(o,'Date'),company:col(o,'Company'),role:col(o,'Role'),link:col(o,'Job link'),tag:col(o,'Tag'),base:col(o,'Base CV'),
     match:col(o,'Match after'),file:col(o,'Tailored CV'),verdict:col(o,'QA verdict'),changed:col(o,'What the Resume','What changed'),note:col(o,'QA note'),
     ad:col(o,'Ad checked'),reply:col(o,'Your reply'),id:col(o,'Job ID'),removed:flagged(col(o,'Remove'))}));
 }
+function goneKeys(){
+  const s=new Set();
+  jobs().filter(j=>j.gone).forEach(j=>{s.add('k:'+jobKey(j.company,j.role));if(j.link)s.add('l:'+norm(j.link));if(j.id)s.add('i:'+norm(j.id))});
+  return s;
+}
+const isGone=(g,x)=>(x.id&&g.has('i:'+norm(x.id)))||g.has('k:'+jobKey(x.company,x.role))||(x.link&&g.has('l:'+norm(x.link)));
 function sentKeys(){
   const s=new Set();
   jobs().filter(j=>j.si>=1).forEach(j=>{s.add('k:'+jobKey(j.company,j.role));if(j.link)s.add('l:'+norm(j.link));if(j.id)s.add('i:'+norm(j.id))});
   return s;
 }
-function tcvVisible(){const s=sentKeys();return tcvs().filter(x=>!x.removed&&!(x.id&&s.has('i:'+norm(x.id)))&&!s.has('k:'+jobKey(x.company,x.role))&&!(x.link&&s.has('l:'+norm(x.link))))}
+function tcvVisible(){const s=sentKeys(),g=goneKeys();return tcvs().filter(x=>!x.removed&&!isGone(g,x)&&!(x.id&&s.has('i:'+norm(x.id)))&&!s.has('k:'+jobKey(x.company,x.role))&&!(x.link&&s.has('l:'+norm(x.link))))}
 const verdict=v=>{for(const [re,he,c] of VERDICT)if(re.test(v||''))return [he,c];return [v||'לא נבדק','']};
 function aside(){
   return (D.aside||[]).map(o=>({r:o._r,company:col(o,'Company'),role:col(o,'Role'),loc:col(o,'Location'),match:num(col(o,'Match')),
     reason:col(o,'Reason'),link:col(o,'Job link'),back:flagged(col(o,'Back to Board'))}));
 }
-function asideTop(){return aside().sort((a,b)=>(b.match??-1)-(a.match??-1)).slice(0,10)}
+function asideTop(){const g=goneKeys();return aside().filter(x=>!isGone(g,x)).sort((a,b)=>(b.match??-1)-(a.match??-1)).slice(0,10)}
 function gaps(){
   return (D.gaps||[]).map(o=>({rank:num(col(o,'Rank')),week:col(o,'Week of','Updated'),name:col(o,'Gap'),text:col(o,'The gap (up','The gap ('),why:col(o,'Why now'),
     prog:num(col(o,'Progress (%)','Progress'))})).filter(x=>x.name).sort((a,b)=>(a.rank??999)-(b.rank??999)).slice(0,10);
@@ -202,7 +213,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function renderBand(){
   const js=jobs().filter(j=>!j.removed),loaded=!!D.board;
   const live=js.filter(j=>!j.closed);
-  const ivs=interviews().filter(x=>!x.removed&&!x.closed);
+  const ivs=ivLive().filter(x=>!x.removed&&!x.closed);
   const inIv=new Set(live.filter(j=>j.si>=2).map(j=>jobKey(j.company,j.role)));ivs.forEach(x=>inIv.add(jobKey(x.company,x.role)));
   const ready=tcvVisible().filter(x=>READY.test(x.verdict)).length;
   const steps=[['בלוח',live.length],['קו״ח מוכנים',ready],['נשלחו',js.filter(j=>j.si>=1).length],['בתהליך ראיונות',inIv.size]];
@@ -217,7 +228,7 @@ function renderBand(){
 function tabCount(k){
   if(!D[k])return '';
   if(k==='board')return jobs().filter(j=>!j.removed&&!j.closed).length;
-  if(k==='iv')return interviews().filter(x=>!x.removed&&!x.closed).length;
+  if(k==='iv')return ivLive().filter(x=>!x.removed&&!x.closed).length;
   if(k==='tcv')return tcvVisible().length;
   if(k==='aside')return asideTop().length;
   if(k==='gaps')return gaps().length;
@@ -268,7 +279,7 @@ function toast(text,undo){
 
 /* ---------- views ---------- */
 const RENDER={board:()=>renderBoard(),'tailored-cvs':()=>renderTcv(),interviews:()=>renderIv(),'set-aside':()=>renderAside(),'skill-gaps':()=>renderGaps(),'study-plan':()=>renderStudy(),'golden-set':()=>renderGolden(),job:()=>renderJob()};
-function typing(){const a=document.activeElement;return a&&a.closest&&a.closest('main section:not(#v-board)')&&/^(TEXTAREA|INPUT)$/.test(a.tagName)}
+function typing(){const a=document.activeElement;return !!(a&&a.closest&&a.closest('main')&&/^(TEXTAREA|INPUT)$/.test(a.tagName)&&(a.dataset.draft||a.dataset.gold||a.closest('section:not(#v-board)')))}
 function render(){
   renderBand();renderTabs();renderMsg();
   if(typing()){held=true;return}
@@ -307,12 +318,20 @@ function jobLinks(j){
   const n=peopleFor(j).filter(known).length;
   return `<div class="links">${aBtn(j.link,'המודעה')}${aBtn(lu,ll)}${aBtn(cu,cl)}<a class="btn pop" href="#job-${esc(routeId(j))}">אנשי קשר${n?` (${n})`:''}</a></div>`;
 }
+function boardRemove(j,id){
+  const b=BUSY[id];
+  if(b==='busy')return busyNote(id);
+  if(j.removed)return `<div class="box"><p>${j.gone?'הוסרה מהלוח ומכל הרשימות. הריצה הבאה תמחק אותה מהגיליון.':/^partial fit/i.test(j.rm)?'ירדה מהלוח. הסקירה הבאה תחליט אם היא נכנסת לעשר המשרות שהונחו בצד או יורדת לגמרי.':'סומנה להסרה. היא תרד מהלוח בריצה הבאה.'}</p><div class="row"><button type="button" data-act="unmark" data-id="${esc(id)}">ביטול הסימון</button></div></div>`;
+  if(b==='confirm')return `<div class="box"><p>למה להוריד את המשרה?</p><div class="row"><button type="button" class="pop" data-act="rmwhy" data-v="inactive" data-id="${esc(id)}">משרה לא פעילה</button><button type="button" class="pop" data-act="rmwhy" data-v="nofit" data-id="${esc(id)}">משרה לא מתאימה</button><button type="button" data-act="rmwhy" data-v="partial" data-id="${esc(id)}">מתאימה חלקית</button><button type="button" data-act="no" data-id="${esc(id)}">ביטול</button></div><p class="small">שתי האפשרויות הראשונות מורידות את המשרה מכל הרשימות.</p></div>`;
+  if(b==='partial'){const did=id+':why';return `<div class="box reply"><label for="d-${esc(did)}">מה מתאים ומה לא? (לא חובה)</label><textarea id="d-${esc(did)}" data-draft="${esc(did)}" maxlength="300" placeholder="למשל: התחום מתאים, אבל מבקשים 3 שנות ניסיון">${esc(S.drafts[did]??'')}</textarea><div class="row"><button type="button" class="pop" data-act="rmpartial" data-id="${esc(id)}">שמירה והורדה מהלוח</button><button type="button" data-act="no" data-id="${esc(id)}">ביטול</button></div><p class="small">הסקירה הבאה תבדוק אם המשרה נכנסת לעשר המשרות שהונחו בצד, ואם לא, היא תוסר.</p></div>`}
+  return `${busyNote(id)}<div class="row"><button type="button" class="warn" data-act="ask" data-id="${esc(id)}">הסרה מהלוח</button></div>`;
+}
 function strip(j){
   const id=`board:${j.r}:Remove`;
   return `<article class="job${j.closed||j.removed?' dim':''}">
 <div class="jh">
  <div>
-  <div class="tags">${j.pri!=null?`<span class="pri">#${esc(j.pri)}</span>`:''}${j.removed?'<span class="chip hot">סומנה להסרה</span>':''}${j.closed?`<span class="chip">נסגרה</span>`:''}${isDue(j)?`<span class="due">מעקב: ${esc(fmt(j.follow))}</span>`:''}</div>
+  <div class="tags">${j.pri!=null?`<span class="pri">#${esc(j.pri)}</span>`:''}${j.removed?`<span class="chip hot">${esc(rmLabel(j.rm))}</span>`:''}${j.closed?`<span class="chip">נסגרה</span>`:''}${isDue(j)?`<span class="due">מעקב: ${esc(fmt(j.follow))}</span>`:''}</div>
   <h3 dir="auto">${esc(j.role||'תפקיד בלי שם')}</h3>
   <p class="co" dir="auto">${esc(j.company)}</p>
   <p class="meta"><bdi>${esc(j.loc||'מיקום לא צוין')}</bdi>${j.lvl&&j.lvl!=='לא צוין'?` · ${esc(j.lvl)}`:''}</p>
@@ -328,7 +347,7 @@ function strip(j){
  ${line('הצעד הבא',j.next)}
  ${line('מה לבדוק',j.gap)}
  ${dlist([['דרישות החובה במודעה',j.must],['קורות החיים המתאימים',j.cv],['מכתב מקדים',j.letter],['מקור',j.source],['נמצאה',fmt(j.found)],['נבדקה לאחרונה',fmt(j.checked)],['תאריך מעקב',fmt(j.follow)]])}
- ${has('board','Remove')?removeArea(id,j.removed,'להוריד את המשרה מהלוח? בריצה הבאה היא תעבור ל״הונחו בצד״ ולא תיכנס שוב.','סומנה להסרה. היא תרד מהלוח בריצה הבאה.','הסרה','הסרה מהלוח'):''}
+ ${has('board','Remove')?boardRemove(j,id):''}
 </div>
 </article>`;
 }
@@ -342,7 +361,7 @@ function renderBoard(){
   $('q').value=S.q;$('sort').value=S.sort;
   if(!D.board){$('count').textContent='';$('jobList').innerHTML='';return}
   const q=S.q.trim().toLowerCase();
-  const list=js.filter(j=>(!q||[j.role,j.company,j.loc,j.cv,j.gap,j.next,j.must,j.status,stageHe(j.status)].join(' ').toLowerCase().includes(q))
+  const list=js.filter(j=>(S.showRm||!j.removed||BUSY[`board:${j.r}:Remove`])&&(!q||[j.role,j.company,j.loc,j.cv,j.gap,j.next,j.must,j.status,stageHe(j.status)].join(' ').toLowerCase().includes(q))
     &&(!E.fam||j.fams.includes(E.fam))&&(!E.area||j.area===E.area)&&(!E.lvl||j.lvl===E.lvl)&&(!E.st||j.status===E.st)&&(!E.cv||j.cv===E.cv));
   const big=9e9,by={
     pri:(a,b)=>(a.pri??big)-(b.pri??big)||(b.match??-1)-(a.match??-1),
@@ -351,15 +370,15 @@ function renderBoard(){
     new:(a,b)=>(b.found||'').localeCompare(a.found||'')||(a.pri??big)-(b.pri??big),
     follow:(a,b)=>(a.follow||'9999').localeCompare(b.follow||'9999')||(a.pri??big)-(b.pri??big)};
   list.sort((a,b)=>(a.removed-b.removed)||(a.closed-b.closed)||(by[S.sort]||by.pri)(a,b));
-  const live=js.filter(j=>!j.removed).length;
-  $('count').textContent=`מוצגות ${list.length} מתוך ${js.length} משרות · בלוח נשארות משרות שעוברות את סף ההתאמה שלך (${minMatch()}%)`+(js.length>live?` · ${js.length-live} סומנו להסרה`:'');
+  const live=js.filter(j=>!j.removed).length,nrm=js.length-live;
+  $('count').innerHTML=esc(`מוצגות ${list.length} מתוך ${S.showRm?js.length:live} משרות · בלוח נשארות משרות שעוברות את סף ההתאמה שלך (${minMatch()}%)`)+(nrm?` · ${nrm} הוסרו <button type="button" class="ghost" data-act="showrm" style="min-height:32px;padding:0 10px;font-size:14px">${S.showRm?'הסתרה':'הצגה'}</button>`:'');
   $('jobList').innerHTML=list.length?list.map(strip).join(''):`<p class="empty">${js.length?'אין משרות שמתאימות לסינון הזה.':'הלוח ריק כרגע. משרות חדשות יגיעו לכאן אחרי ריצת החיפוש הבאה.'}</p>`;
 }
 function renderJob(){
   const el=$('v-job');
   const j=jobs().find(x=>routeId(x)===String(S.job));
   if(!D.board){el.innerHTML='<p class="empty">קורא…</p>';return}
-  if(!j){el.innerHTML='<a class="btn back" href="#board">חזרה ללוח</a><p class="empty">המשרה הזו כבר לא נמצאת בלוח.</p>';return}
+  if(!j||j.gone){el.innerHTML='<a class="btn back" href="#board">חזרה ללוח</a><p class="empty">'+(j?'המשרה הזו הוסרה מכל הרשימות.':'המשרה הזו כבר לא נמצאת בלוח.')+'</p>';return}
   const all=peopleFor(j),ppl=all.filter(known),apply=all.find(c=>c.apply)?.apply;
   const [lu,ll]=liJob(j),[cu,cl]=liCo(j.company,j.coli);
   el.innerHTML=`<a class="btn back" href="#board">חזרה ללוח</a>
@@ -409,7 +428,7 @@ function renderIv(){
   const el=$('ivList');
   if(!D.iv){el.innerHTML='<p class="empty">קורא…</p>';return}
   const canRm=has('iv','Remove');
-  const l=interviews().filter(x=>!x.removed||BUSY[`iv:${x.r}:Remove`]).sort((a,b)=>a.closed-b.closed||Math.max(0,sIdx(b.stage))-Math.max(0,sIdx(a.stage)));
+  const l=ivLive().filter(x=>!x.removed||BUSY[`iv:${x.r}:Remove`]).sort((a,b)=>a.closed-b.closed||Math.max(0,sIdx(b.stage))-Math.max(0,sIdx(a.stage)));
   el.innerHTML=l.length?l.map(x=>{const si=Math.max(0,sIdx(x.stage)),closed=x.closed,id=`iv:${x.r}:Remove`;
   return `<article class="job${closed?' dim':''}">
 <div class="jh"><div><div class="tags">${closed?'<span class="chip">התהליך נסגר</span>':'<span class="chip hot">פתוח</span>'}</div>
@@ -676,6 +695,7 @@ document.addEventListener('click',async e=>{
     err=null;render();boot();return;
   }
   const a=b.dataset.act;if(!a)return;
+  if(a!=='tag'){const f=document.activeElement;if(f&&f!==b&&/^(TEXTAREA|INPUT)$/.test(f.tagName))f.blur()}
   if(a==='undo-last'){const u=toast.undo;$('toast').hidden=true;toast.undo=null;if(u)u();return}
   if(a==='stage'){
     const k=b.dataset.k,r=Number(b.dataset.r);let i=Number(b.dataset.i);
@@ -685,6 +705,18 @@ document.addEventListener('click',async e=>{
     act(`${k}:${r}:stage`,k,r,[['Status',STAGES[i]]],`השלב עודכן: ${STAGES_HE[i]}`,[['Status',prev]]);return;
   }
   if(a==='ask'){BUSY[b.dataset.id]='confirm';render();return}
+  if(a==='showrm'){S.showRm=!S.showRm;save();renderBoard();return}
+  if(a==='rmwhy'){
+    const id=b.dataset.id,{k,r,h}=parseId(id),v=b.dataset.v;
+    if(v==='partial'){BUSY[id]='partial';render();setTimeout(()=>$('d-'+id+':why')?.focus(),0);return}
+    const [val,he]=RM_WHY[v]||[];if(!val)return;
+    act(id,k,r,[[h,val]],`${he}: המשרה ירדה מהלוח ומכל הרשימות`,[[h,'']]);return;
+  }
+  if(a==='rmpartial'){
+    const id=b.dataset.id,{k,r,h}=parseId(id),t=String(S.drafts[id+':why']||'').replace(/\s+/g,' ').trim().slice(0,300);
+    if(await act(id,k,r,[[h,t?'Partial fit: '+t:'Partial fit']],'ירדה מהלוח. הסקירה הבאה תחליט אם היא נכנסת לעשר המשרות שהונחו בצד',[[h,'']])){delete S.drafts[id+':why'];save()}
+    return;
+  }
   if(a==='no'){delete BUSY[b.dataset.id];render();return}
   if(a==='yes'){const {k,r,h}=parseId(b.dataset.id);act(b.dataset.id,k,r,[[h,'Remove']],'סומן להסרה',[[h,'']]);return}
   if(a==='unmark'){const {k,r,h}=parseId(b.dataset.id);act(b.dataset.id,k,r,[[h,'']],'הסימון בוטל');return}

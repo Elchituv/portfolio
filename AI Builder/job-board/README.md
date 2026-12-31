@@ -50,7 +50,7 @@ The agents run on a schedule, morning and evening; the evening run adds only new
 ## The web app (this folder)
 A small static app, in Hebrew and right-to-left, that reads and writes that Sheet.
 
-- **Board:** every job as a full-width strip, sorted by priority, match, stage, date or follow-up. The match bar is red up to 33%, orange to 66% and green above. The stage bar has seven stages (not sent, sent, phone, HR, professional, test, professional 2) and one click moves a job to a stage.
+- **Board:** every job as a full-width strip, sorted by priority, match, stage, date or follow-up. The match bar is red up to 33%, orange to 66% and green above. The stage bar has seven stages (not sent, sent, phone, HR, professional, test, professional 2) and one click moves a job to a stage. Removing a job asks for a reason in one click: inactive or not a fit removes it from every list, and a partial fit (with an optional note) lets the next review decide whether it joins the set-aside list.
 - **Per-job contacts page:** the people found for that job, their role, one line about them, whether I've been in touch, and a link to their LinkedIn profile. Links to the job's and the company's LinkedIn pages sit on every strip.
 - **Tailored CVs:** each CV with the QA note, a box to write back about gaps, and one-click approval when no change is needed.
 - **Interviews, Set aside, Skill gaps, Study plan, Golden set:** removal buttons, a one-click "back to the Board", a ranked top 10 of gaps, sprint progress marked by clicking the bar, and in-app rating, tags and notes for a golden set of jobs used to check the scoring.

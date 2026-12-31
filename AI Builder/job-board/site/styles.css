@@ -170,3 +170,24 @@ input[type=range]{padding:0;border:0;background:transparent;accent-color:var(--a
 
 .job details.cv{border:1px solid var(--jline);border-radius:10px;padding:4px 12px}
 .job details.cv summary{gap:8px;flex-wrap:wrap}
+
+.meter .steps button,.meter .steps i{position:relative}
+.meter .steps .k-interview::after,.meter .steps .k-test::after,.mk{content:'';display:inline-block;width:8px;height:8px;background:var(--jmute)}
+.meter .steps .k-interview::after,.meter .steps .k-test::after{position:absolute;top:50%;right:50%;transform:translate(50%,-50%);pointer-events:none}
+.meter .steps .on.k-interview::after,.meter .steps .on.k-test::after{background:#fff}
+.meter .steps i.k-interview::after,.meter .steps i.k-test::after{width:6px;height:6px}
+.k-interview::after,.mk.k-interview{border-radius:50%}
+.meter .steps .k-test::after{transform:translate(50%,-50%) rotate(45deg)}
+.mk.k-test{transform:rotate(45deg)}
+.legend .mk{background:var(--mute);vertical-align:middle;margin-inline:2px}
+.legend{margin:-4px 0 12px}
+.card .meter .steps .k-interview:not(.on)::after,.card .meter .steps .k-test:not(.on)::after{background:var(--mute)}
+.stg{display:grid;gap:10px}
+.stg .sh{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.stg .sh label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.stg .sh .nm{flex:1 1 220px}
+.stg .sh label:not(.nm){flex:0 1 170px}
+.ivf{display:flex;flex-wrap:wrap;gap:10px}
+.ivf label{display:grid;gap:4px;flex:1 1 150px;font-size:14px;color:var(--jmute)}
+.ivf select,.ivf input{background:#fff;color:#1d2433}
+button[disabled]{opacity:.45;cursor:not-allowed}

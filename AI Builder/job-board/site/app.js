@@ -5,13 +5,14 @@
 {
 const CFG=window.JOB_BOARD||{};
 const SID=String(CFG.sheetId||'').trim();
-const SHEET={board:'Board',iv:'Interviews',tcv:'Tailored CVs',contacts:'Contacts',gaps:'Gaps',study:'Study plan',material:'Study material',golden:'Golden set',aside:'Set aside',profile:'Search profile'};
-const LAST={board:'AZ1000',iv:'AZ300',tcv:'AZ500',contacts:'AZ1000',gaps:'AZ200',study:'AZ400',material:'AZ400',golden:'AZ200',aside:'AZ1000',profile:'C60'};
-const KEYS=Object.keys(SHEET),OPTIONAL=new Set(['material']);
-const VIEWS=[['board','לוח המשרות','board'],['interviews','ראיונות ומבחנים','iv'],['set-aside','הונחו בצד','aside'],['skill-gaps','פערי מיומנויות','gaps'],['study-plan','תוכנית לימוד','study'],['golden-set','סט הזהב','golden']];
+const SHEET={board:'Board',iv:'Interviews',tcv:'Tailored CVs',contacts:'Contacts',gaps:'Gaps',study:'Study plan',material:'Study material',golden:'Golden set',aside:'Set aside',profile:'Search profile',stages:'Stages'};
+const LAST={board:'AZ1000',iv:'AZ300',tcv:'AZ500',contacts:'AZ1000',gaps:'AZ200',study:'AZ400',material:'AZ400',golden:'AZ200',aside:'AZ1000',profile:'C60',stages:'F60'};
+const KEYS=Object.keys(SHEET),OPTIONAL=new Set(['material','stages']);
+const VIEWS=[['board','לוח המשרות','board'],['interviews','ראיונות ומבחנים','iv'],['set-aside','הונחו בצד','aside'],['skill-gaps','פערי מיומנויות','gaps'],['study-plan','תוכנית לימוד','study'],['golden-set','סט הזהב','golden'],['stages','שלבי התהליך','stages']];
 const OLD={gaps:'skill-gaps',contacts:'board',inbox:'board',activity:'board','tailored-cvs':'board'};
-const STAGES=['Not sent','Sent','Phone interview','HR interview','Professional interview','Test','Professional interview 2'];
-const STAGES_HE=['לא נשלח','נשלח','ראיון טלפוני','ראיון HR','ראיון מקצועי','מבחן','ראיון מקצועי 2'];
+const DEF_STAGES=[['Not sent','לא נשלח',''],['Sent','נשלח',''],['Phone interview','ראיון טלפוני','interview'],['HR interview','ראיון HR','interview'],['Test after HR','מבחן','test'],['Professional interview','ראיון מקצועי','interview'],['Test','מבחן מקצועי','test'],['Professional interview 2','ראיון מקצועי 2','interview']];
+const KEEP_STAGES=['not sent','sent'];
+const KIND_HE={interview:'ראיון',test:'מבחן'};
 const VERDICT=[[/^ready|^מוכן/i,'מוכן לשליחה','ok'],[/no change|אין צורך/i,'אין צורך בשינוי','ok'],[/needs your|צריך את/i,'צריך את התשובה שלך','hot'],[/don.?t send|לא לשלוח/i,'לא לשלוח','hot'],[/not tailored|לא הותאם/i,'לא הותאם',''],[/cv to build|ממתין לבנייה/i,'ממתין לבנייה','']];
 const PARTIAL=/^\s*partial fit/i;
 const RM_WHY={inactive:['Remove: inactive','משרה לא פעילה'],nofit:['Remove: not a fit','משרה לא מתאימה']};
@@ -44,7 +45,7 @@ function letter(i){let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCod
 const qt=t=>/^[A-Za-z0-9_]+$/.test(t)?t:`'${t.replace(/'/g,"''")}'`;
 const rangeOf=k=>`${qt(SHEET[k])}!A1:${LAST[k]}`;
 const tone=p=>p==null?'':p<=33?'t-red':p<=66?'t-amber':'t-green';
-const stageTone=i=>{const f=i/(STAGES.length-1);return f<=1/3+1e-9?'t-red':f<=2/3+1e-9?'t-amber':'t-green'};
+const stageTone=i=>{const n=stageList().length-1,f=n>0?i/n:0;return f<=1/3+1e-9?'t-red':f<=2/3+1e-9?'t-amber':'t-green'};
 const host=u=>{try{return new URL(u).hostname.toLowerCase()}catch(e){return ''}};
 const pathOf=u=>{try{return new URL(String(u).trim()).pathname}catch(e){return ''}};
 const isLinkedIn=u=>https(u)&&/(^|\.)linkedin\.com$/.test(host(u));
@@ -84,8 +85,16 @@ const has=(k,name)=>colIdx(k,name)>=0;
 const flagged=v=>/\S/.test(v||'');
 
 /* ---------- reading the tabs ---------- */
-const sIdx=s=>{const t=norm(s);let i=STAGES.findIndex(x=>x.toLowerCase()===t);if(i<0&&/^(applied|cv sent|submitted|referred)$/.test(t))i=1;return i};
-const stageHe=s=>{const i=sIdx(s);return i>=0?STAGES_HE[i]:(s||'לא נשלח')};
+const kindOf=(k,name)=>/^none$/i.test(k||'')?'':/^interview|^ראיון/i.test(k||'')?'interview':/^test|^מבחן/i.test(k||'')?'test':/מבחן/.test(name||'')?'test':/ראיון/.test(name||'')?'interview':'';
+let SL=null,SLof;
+function stageList(){
+  if(SL&&SLof===D.stages)return SL;
+  const v=(D.stages||[]).map(o=>({r:o._r,order:num(col(o,'Order')),key:col(o,'Key'),he:col(o,'Name'),kraw:col(o,'Kind')})).filter(x=>x.key);
+  const l=v.length?v.sort((a,b)=>(a.order??999)-(b.order??999)||a.r-b.r):DEF_STAGES.map(([key,he,k],i)=>({r:0,order:i+1,key,he,kraw:k}));
+  SLof=D.stages;return SL=l.map(x=>({...x,he:x.he||x.key,kind:kindOf(x.kraw,x.he||x.key)}));
+}
+const sIdx=s=>{const t=norm(s),L=stageList();let i=L.findIndex(x=>norm(x.key)===t);if(i<0)i=L.findIndex(x=>norm(x.he)===t);if(i<0&&/^(applied|cv sent|submitted|referred)$/.test(t))i=Math.min(1,L.length-1);return i};
+const stageHe=s=>{const i=sIdx(s);return i>=0?stageList()[i].he:(s||stageList()[0]?.he||'לא נשלח')};
 function level(role){
   const r=role.toLowerCase();
   if(/\b(senior|sr|lead|principal|head)\b/.test(r))return 'בכיר';
@@ -113,7 +122,7 @@ function jobs(){
       letter:col(o,'Best cover'),gap:col(o,'Gap'),link:col(o,'Job link'),source:col(o,'Source'),
       li:col(o,'LinkedIn job'),coli:col(o,'Company LinkedIn'),id:col(o,'Job ID'),
       found:col(o,'Date found'),checked:col(o,'Last checked'),status,si,known:sIdx(status)>=0,next:col(o,'Next step'),
-      follow:col(o,'Follow-up'),close,closed:!!close,rm:col(o,'Remove'),removed:flagged(col(o,'Remove')),gone:flagged(col(o,'Remove'))&&!PARTIAL.test(col(o,'Remove'))};
+      follow:col(o,'Follow-up'),close,closed:!!close,rm:col(o,'Remove'),cvreq:col(o,'CV request'),removed:flagged(col(o,'Remove')),gone:flagged(col(o,'Remove'))&&!PARTIAL.test(col(o,'Remove'))};
   });
 }
 const isDue=j=>isDate(j.follow)&&j.follow.slice(0,10)<=todayStr()&&!j.closed&&!j.removed;
@@ -145,7 +154,8 @@ function peopleFor(j){
 function interviews(){
   return (D.iv||[]).map(o=>({r:o._r,company:col(o,'Company'),role:col(o,'Role'),applied:col(o,'Applied'),found:col(o,'Found in'),
     stage:col(o,'Stage'),open:col(o,'Open or closed'),news:col(o,'Last news'),next:col(o,'Next step'),prep:col(o,'Interview prep'),
-    people:col(o,'People'),fs:col(o,'Failures'),ask:col(o,'Confirm with you'),checked:col(o,'Last checked'),removed:flagged(col(o,'Remove'))})).map(x=>({...x,closed:CLOSED.test(x.open)}));
+    people:col(o,'People'),fs:col(o,'Failures'),ask:col(o,'Confirm with you'),checked:col(o,'Last checked'),removed:flagged(col(o,'Remove')),
+    id:col(o,'Job ID'),kind:kindOf(col(o,'Kind'),''),date:col(o,'Date'),files:col(o,'Files'),good:col(o,'What went well'),improve:col(o,'What to improve'),plan:col(o,'Action plan'),analysed:col(o,'Analysed on')})).map(x=>({...x,closed:CLOSED.test(x.open)}));
 }
 function ivLive(){const g=goneKeys();return interviews().filter(x=>!isGone(g,x))
 }
@@ -279,7 +289,7 @@ function toast(text,undo){
 }
 
 /* ---------- views ---------- */
-const RENDER={board:()=>renderBoard(),interviews:()=>renderIv(),'set-aside':()=>renderAside(),'skill-gaps':()=>renderGaps(),'study-plan':()=>renderStudy(),'golden-set':()=>renderGolden(),job:()=>renderJob()};
+const RENDER={board:()=>renderBoard(),interviews:()=>renderIv(),'set-aside':()=>renderAside(),'skill-gaps':()=>renderGaps(),'study-plan':()=>renderStudy(),'golden-set':()=>renderGolden(),stages:()=>renderStages(),job:()=>renderJob()};
 function typing(){const a=document.activeElement;return !!(a&&a.closest&&a.closest('main')&&/^(TEXTAREA|INPUT)$/.test(a.tagName)&&(a.dataset.draft||a.dataset.gold||a.closest('section:not(#v-board)')))}
 function render(){
   renderBand();renderTabs();renderMsg();
@@ -294,9 +304,9 @@ function opts(id,label,vals,order,show){
   el.value=E[id];
 }
 function stepsHtml(k,r,si,clickable){
-  const n=STAGES.length-1;
-  const segs=Array.from({length:n},(_,i)=>{const on=i<si;
-    return clickable?`<button type="button" class="${on?'on':''}" data-act="stage" data-k="${k}" data-r="${r}" data-i="${i+1}" aria-label="סימון השלב: ${esc(STAGES_HE[i+1])}" title="${esc(STAGES_HE[i+1])}"></button>`:`<i class="${on?'on':''}"></i>`}).join('');
+  const L=stageList(),n=L.length-1;
+  const segs=Array.from({length:n},(_,i)=>{const on=i<si,st=L[i+1],cls=`${on?'on':''}${st.kind?' k-'+st.kind:''}`,t=st.he+(st.kind?' · '+KIND_HE[st.kind]:'');
+    return clickable?`<button type="button" class="${cls}" data-act="stage" data-k="${k}" data-r="${r}" data-i="${i+1}" aria-label="סימון השלב: ${esc(t)}" title="${esc(t)}"></button>`:`<i class="${cls}" title="${esc(t)}"></i>`}).join('');
   return `<div class="steps">${segs}</div>`;
 }
 function stageMeter(k,r,status,si,clickable){
@@ -347,7 +357,8 @@ function strip(j){
  ${j.close?line('סיבת הסגירה',j.close):''}
  ${line('הצעד הבא',j.next)}
  ${line('מה לבדוק',j.gap)}
- ${cvBox(j,cv)}
+ ${cv?cvBox(j,cv):cvReq(j,true)}
+ ${ivAdd(j)}
  ${dlist([['דרישות החובה במודעה',j.must],['קורות החיים המתאימים',j.cv],['מכתב מקדים',j.letter],['מקור',j.source],['נמצאה',fmt(j.found)],['נבדקה לאחרונה',fmt(j.checked)],['תאריך מעקב',fmt(j.follow)]])}
  ${has('board','Remove')?boardRemove(j,id):''}
 </div>
@@ -387,7 +398,7 @@ function renderJob(){
 <article class="job"><div class="jh"><div><h3 dir="auto">${esc(j.role)}</h3><p class="co" dir="auto">${esc(j.company)}</p><p class="meta"><bdi>${esc(j.loc||'מיקום לא צוין')}</bdi></p></div>
 <div class="meters">${meter('התאמה לקורות החיים',j.match)}</div>
 <div class="links">${cv?aBtn(cv.file,'קורות החיים למשרה'):''}${aBtn(j.link,'המודעה')}${aBtn(lu,ll)}${aBtn(cu,cl)}</div></div>
-${(apply||cv)?`<div class="jb">${apply?line('הדרך הטובה להגיש',apply):''}${cvBox(j,cv)}</div>`:''}</article>
+<div class="jb">${apply?line('הדרך הטובה להגיש',apply):''}${cv?cvBox(j,cv):cvReq(j,true)}${ivAdd(j)}</div></article>
 <h2 style="margin-top:24px">אנשי קשר למשרה</h2>
 ${ppl.length?`<div class="people">${ppl.map(c=>`<article class="card person">
 <h3 dir="auto">${esc(c.name)}</h3>
@@ -412,8 +423,38 @@ ${x.note?(nochange?line('למה אין צורך בשינוי',x.note):`<p class=
 ${line('מה שונה בקורות החיים',x.changed)}
 ${line('מה שיניתי אחרי ההערות שלך',x.after)}
 <div class="row">${aBtn(x.file,'פתיחת קורות החיים','pop')}</div>
+${cvReq(j)}
 ${has('tcv','Your reply')?replyBox(rid,x.reply,nochange):''}
 </div></details>`;
+}
+function cvReq(j,alone){
+  if(!j||!has('board','CV request')||j.removed)return '';
+  const id=`board:${j.r}:CV request`;
+  if(BUSY[id]==='busy')return busyNote(id);
+  const pre=alone?'<p class="line"><span>קורות החיים למשרה</span><bdi>עוד לא נבנו</bdi></p>':'';
+  if(j.cvreq)return `${pre}${busyNote(id)}<div class="row"><span class="small">ביקשת קורות חיים מעודכנים. הריצה הבאה תבנה אותם מחדש.</span><button type="button" class="ghost" data-act="cvreq" data-r="${j.r}" data-v="">ביטול הבקשה</button></div>`;
+  return `${pre}${busyNote(id)}<div class="row"><button type="button" data-act="cvreq" data-r="${j.r}" data-v="Refresh">עדכון קורות חיים</button></div>`;
+}
+function ivFor(j){const I=norm(j.id),K=jobKey(j.company,j.role);return interviews().filter(x=>!x.removed&&(I&&norm(x.id)===I||!x.id&&jobKey(x.company,x.role)===K))}
+function ivPick(j,kind){
+  const id=`ivadd:${j.r}`,L=stageList(),st=L.map((x,i)=>[x,i]).filter(([x])=>x.kind);
+  const d=S.drafts[id+':stage'];if(d&&st.some(([x])=>x.key===d))return d;
+  return (st.find(([x,i])=>i>=j.si&&x.kind===kind)||st.find(([x])=>x.kind===kind)||st[0]||[{}])[0].key||'';
+}
+function ivAdd(j){
+  if(!j||j.removed||!has('iv','Kind')||!has('iv','Date'))return '';
+  const id=`ivadd:${j.r}`,b=BUSY[id],L=stageList();
+  const n=ivFor(j).length,list=n?`<p class="line"><span>ראיונות ומבחנים</span><bdi><a href="#interviews">${n===1?'רשומה אחת':n+' רשומות'} בלשונית</a></bdi></p>`:'';
+  if(b==='busy')return list+busyNote(id);
+  if(b!=='open')return `${list}${busyNote(id)}<div class="row"><button type="button" data-act="ivopen" data-r="${j.r}">הוספת ראיון או מבחן</button></div>`;
+  const dk=S.drafts[id+':kind']||'interview',ds=S.drafts[id+':date']||'';
+  const st=L.map((x,i)=>[x,i]).filter(([x])=>x.kind);
+  const pick=ivPick(j,dk);
+  return `<div class="box"><p><b>הוספת ראיון או מבחן</b></p>
+<div class="ivf"><label><span>מה זה</span><select data-dsel="${id}:kind"><option value="interview"${dk==='interview'?' selected':''}>ראיון</option><option value="test"${dk==='test'?' selected':''}>מבחן</option></select></label>
+<label><span>תאריך</span><input type="date" data-draft="${id}:date" value="${esc(ds)}"></label>
+${has('iv','Stage')&&st.length?`<label><span>שלב בתהליך</span><select data-dsel="${id}:stage">${st.map(([x])=>`<option value="${esc(x.key)}"${x.key===pick?' selected':''}>${esc(x.he)}</option>`).join('')}</select></label>`:''}</div>
+${busyNote(id+':err')}<div class="row"><button type="button" class="pop" data-act="ivsave" data-r="${j.r}">הוספה לראיונות ומבחנים</button><button type="button" data-act="no" data-id="${id}">ביטול</button></div></div>`;
 }
 function replyBox(id,reply,nochange){
   const d=S.drafts[id]??'';
@@ -426,6 +467,13 @@ ${nochange&&!reply?`<div class="row"><button type="button" class="pop" data-act=
 ${busyNote(id)}
 </div>`;
 }
+function ivFiles(x){return String(x.files||'').split(/\n+/).map(t=>t.trim()).filter(https)}
+function ivReview(x){
+  const f=ivFiles(x),wait=/תמלול|transcript/i.test(x.analysed||'');
+  const st=f.length&&!x.analysed?'<p class="small">הקבצים מחכים לניתוח בריצה הבאה.</p>':wait?'<p class="small">מחכה לתמלול לפני הניתוח.</p>':'';
+  return `${f.length?`<div class="row">${f.map((u,i)=>aBtn(u,f.length>1?`קובץ ${i+1}`:'הקובץ','ghost')).join('')}</div>`:''}${st}
+${line('מה הלך טוב',x.good)}${line('מה לשפר',x.improve)}${line('תוכנית פעולה',x.plan)}`;
+}
 function renderIv(){
   const el=$('ivList');
   if(!D.iv){el.innerHTML='<p class="empty">קורא…</p>';return}
@@ -433,13 +481,14 @@ function renderIv(){
   const l=ivLive().filter(x=>!x.removed||BUSY[`iv:${x.r}:Remove`]).sort((a,b)=>a.closed-b.closed||Math.max(0,sIdx(b.stage))-Math.max(0,sIdx(a.stage)));
   el.innerHTML=l.length?l.map(x=>{const si=Math.max(0,sIdx(x.stage)),closed=x.closed,id=`iv:${x.r}:Remove`;
   return `<article class="job${closed?' dim':''}">
-<div class="jh"><div><div class="tags">${closed?'<span class="chip">התהליך נסגר</span>':'<span class="chip hot">פתוח</span>'}</div>
+<div class="jh"><div><div class="tags">${closed?'<span class="chip">התהליך נסגר</span>':'<span class="chip hot">פתוח</span>'}${x.kind?`<span class="chip">${KIND_HE[x.kind]}</span>`:''}${isDate(x.date)?`<span class="due">${esc(fmtDay(x.date))}</span>`:''}</div>
 <h3 dir="auto">${esc(x.role||'תפקיד בלי שם')}</h3><p class="co" dir="auto">${esc(x.company)}</p></div>
 <div class="meters">${stageMeter('iv',x.r,x.stage,si,false)}</div><div></div></div>
 <div class="jb">
 ${line('עדכון אחרון',x.news)}
 ${line('הצעד הבא',x.next)}
 ${x.ask?`<p class="ask"><span>שאלה אליך</span><bdi>${esc(x.ask)}</bdi></p>`:''}
+${ivReview(x)}
 ${dlist([['מתי ואיך הגשת',x.applied],['איפה נמצאה',x.found],['תוכנית הכנה לראיון',x.prep],['אנשים',x.people],['מה עבד ומה לשנות',x.fs],['נבדק לאחרונה',fmt(x.checked)]])}
 ${canRm?removeArea(id,x.removed,'להסיר את התהליך מהלשונית? הוא יימחק לגמרי בריצה הבאה.','סומן להסרה. הוא יימחק בריצה הבאה.','הסרה','הסרה'):''}
 </div></article>`}).join(''):'<p class="empty">עוד אין ראיונות. משרה שמתקדמת אחרי ״נשלח״ תופיע כאן.</p>';
@@ -550,6 +599,44 @@ ${canTag?`<div><p class="small" style="color:var(--jmute)">תגיות</p><div cl
 }
 
 /* ---------- data sources ---------- */
+function stageUse(st){
+  const k=norm(st.key),h=norm(st.he);
+  const b=jobs().filter(j=>!j.gone&&(norm(j.status)===k||norm(j.status)===h)),v=interviews().filter(x=>!x.removed&&(norm(x.stage)===k||norm(x.stage)===h));
+  const ks=new Set([...b,...v].map(x=>x.id?'i:'+norm(x.id):'k:'+jobKey(x.company,x.role)));
+  return {b,v,n:ks.size};
+}
+function renderStages(){
+  const el=$('stageEdit');
+  if(!D.stages){el.innerHTML='<p class="empty">קורא…</p>';return}
+  if(!has('stages','Key')){el.innerHTML='<p class="empty">לשונית השלבים עוד לא קיימת בגיליון.</p>';return}
+  const L=stageList().filter(x=>x.r),bz=BUSY.stages;
+  const busy=bz==='busy'?'<p class="small">שומר בגיליון…</p>':bz&&bz.err?`<p class="err">${esc(bz.err)}</p>`:'';
+  el.innerHTML=busy+L.map((x,i)=>{
+    const u=stageUse(x),id=`stg:${x.r}`,keep=KEEP_STAGES.includes(norm(x.key)),del=BUSY[id+':del'];
+    const name=S.drafts[id]??x.he,others=L.filter(y=>y.r!==x.r);
+    let box='';
+    if(del==='open')box=u.n?`<div class="box"><p>${u.n===1?'משרה אחת נמצאת':u.n+' משרות נמצאות'} בשלב הזה. לאן להעביר ${u.n===1?'אותה':'אותן'} לפני המחיקה?</p>
+<label><span>שלב חדש</span><select id="stto-${x.r}">${others.map(y=>`<option value="${esc(y.key)}">${esc(y.he)}</option>`).join('')}</select></label>
+<div class="row"><button type="button" class="warn" data-act="stdelgo" data-r="${x.r}">העברה ומחיקת השלב</button><button type="button" data-act="no" data-id="${id}:del">ביטול</button></div></div>`
+      :`<div class="box"><p>למחוק את השלב ״${esc(x.he)}״? אין בו משרות כרגע.</p><div class="row"><button type="button" class="warn" data-act="stdelgo" data-r="${x.r}">מחיקה</button><button type="button" data-act="no" data-id="${id}:del">ביטול</button></div></div>`;
+    return `<article class="card stg">
+<div class="sh"><span class="pri">${i+1}</span>
+<label class="nm"><span>שם השלב</span><input data-draft="${id}" value="${esc(name)}" maxlength="40"></label>
+<label><span>סימון על הפס</span><select data-stkind="${x.r}"><option value=""${!x.kind?' selected':''}>בלי סימון</option><option value="interview"${x.kind==='interview'?' selected':''}>ראיון</option><option value="test"${x.kind==='test'?' selected':''}>מבחן</option></select></label></div>
+<div class="row"><button type="button" class="pop" data-act="stname" data-r="${x.r}">שמירת השם</button>
+<button type="button" data-act="stmove" data-r="${x.r}" data-d="-1"${i?'':' disabled'} aria-label="הזזה למעלה">למעלה</button>
+<button type="button" data-act="stmove" data-r="${x.r}" data-d="1"${i<L.length-1?'':' disabled'} aria-label="הזזה למטה">למטה</button>
+${keep?'':`<button type="button" class="warn" data-act="stdel" data-r="${x.r}">מחיקה</button>`}
+<span class="small">${u.n?(u.n===1?'משרה אחת בשלב הזה':u.n+' משרות בשלב הזה'):'אין משרות בשלב הזה'}</span></div>
+${keep?'<p class="small">הריצות צריכות את השלב הזה, אז אפשר רק לשנות לו שם ומקום.</p>':''}
+${box}</article>`}).join('')+`<article class="card stg"><h3>שלב חדש</h3>
+<div class="sh"><label class="nm"><span>שם השלב</span><input data-draft="stg:new" value="${esc(S.drafts['stg:new']||'')}" maxlength="40" placeholder="למשל: ראיון עם המנכ״ל"></label>
+<label><span>סימון על הפס</span><select data-dsel="stg:newkind"><option value="">לפי השם</option><option value="interview"${S.drafts['stg:newkind']==='interview'?' selected':''}>ראיון</option><option value="test"${S.drafts['stg:newkind']==='test'?' selected':''}>מבחן</option><option value="none"${S.drafts['stg:newkind']==='none'?' selected':''}>בלי סימון</option></select></label></div>
+<div class="row"><button type="button" class="pop" data-act="stadd">הוספה בסוף הרשימה</button></div></article>`;
+}
+async function stageOrder(L){
+  for(let i=0;i<L.length;i++)if(L[i].order!==i+1)await writeCells('stages',L[i].r,[['Order',i+1]]);
+}
 function mcpSource(mcp){
   const SRV='Google Sheets';let unsub=[];
   return {
@@ -663,7 +750,7 @@ async function refresh(){
 }
 
 /* ---------- writing one cell, after checking the row is still the same job ---------- */
-const IDS={board:['Job ID','Company','Role'],iv:['Company','Role'],tcv:['Job ID','Company','Role'],aside:['Job ID','Company','Role'],golden:['#','Company','Role'],study:['#','One goal']};
+const IDS={board:['Job ID','Company','Role'],iv:['Company','Role'],tcv:['Job ID','Company','Role'],aside:['Job ID','Company','Role'],golden:['#','Company','Role'],study:['#','One goal'],stages:['Key']};
 const WMSG={approval_required:'השינוי צריך את האישור שלך. אפשר ללחוץ שוב ולאשר.',not_in_manifest:'לדף הזה אין הרשאה לשנות את הגיליון.',blocked_by_policy:'שינוי הגיליון לא זמין לדף הזה.',needs_reauth:'צריך להתחבר שוב ל-Google Sheets.',signin_needed:'צריך להתחבר שוב עם Google.',no_access:'לחשבון הזה אין הרשאת עריכה בגיליון.',moved:'הגיליון השתנה מאז שהדף נטען, אז לא שמרתי כלום. הדף מתרענן, ואפשר לנסות שוב.',gone:'השורה הזו כבר לא נמצאת בגיליון.',no_col:'העמודה הזו עוד לא קיימת בגיליון.'};
 async function writeCells(k,r,pairs){
   const v=R[k];if(!v||!src)throw {code:'gone'};
@@ -680,6 +767,26 @@ async function writeCells(k,r,pairs){
 async function act(busyId,k,r,pairs,okText,undoPairs){
   BUSY[busyId]='busy';render();
   try{await writeCells(k,r,pairs);delete BUSY[busyId];render();if(okText)toast(okText,undoPairs?()=>act(busyId,k,r,undoPairs,'בוטל'):null);return true}
+  catch(e){BUSY[busyId]={err:WMSG[e?.code]||'לא הצלחתי לשמור בגיליון כרגע. אפשר לנסות שוב.'};render();if(e?.code==='moved'||e?.code==='gone')refresh();return false}
+}
+/* a new row goes right under the last row that has an identity cell; only the named cells are written */
+async function appendRow(k,pairs){
+  if(!R[k]||!src)throw {code:'gone'};
+  const cols=pairs.map(([n])=>colIdx(k,n));if(cols.some(c=>c<0))throw {code:'no_col'};
+  const ids=IDS[k].map(n=>colIdx(k,n)).filter(i=>i>=0);
+  const fresh=await src.readRange(rangeOf(k)),filled=row=>Array.isArray(row)&&ids.some(c=>String(row[c]??'').trim());
+  let last=0;fresh.forEach((row,i)=>{if(i&&filled(row))last=i});R[k].forEach((row,i)=>{if(i&&filled(row))last=Math.max(last,i)});
+  const r=last+2,watch=[...new Set([...ids,...cols])];
+  const chk=(await src.readRange(`${qt(SHEET[k])}!A${r}:${letter(Math.max(...watch))}${r}`))[0]||[];
+  if(watch.some(c=>String(chk[c]??'').trim()))throw {code:'moved'};
+  const cur=[...chk];
+  for(let i=0;i<pairs.length;i++){if(pairs[i][1]==='')continue;await src.write(`${qt(SHEET[k])}!${letter(cols[i])}${r}`,[[pairs[i][1]]]);cur[cols[i]]=pairs[i][1]}
+  R[k]=fresh;R[k][r-1]=cur;D[k]=rows(R[k]);
+  src.after(k);return r;
+}
+async function runWrites(busyId,fn,okText){
+  BUSY[busyId]='busy';render();
+  try{await fn();delete BUSY[busyId];render();if(okText)toast(okText);return true}
   catch(e){BUSY[busyId]={err:WMSG[e?.code]||'לא הצלחתי לשמור בגיליון כרגע. אפשר לנסות שוב.'};render();if(e?.code==='moved'||e?.code==='gone')refresh();return false}
 }
 const parseId=id=>{const [k,r,...h]=String(id).split(':');return {k,r:Number(r),h:h.join(':')}};
@@ -711,8 +818,60 @@ document.addEventListener('click',async e=>{
     const k=b.dataset.k,r=Number(b.dataset.r);let i=Number(b.dataset.i);
     const j=jobs().find(x=>x.r===r);if(!j)return;
     if(j.si===i)i-=1;
-    const prev=j.known?j.status:STAGES[j.si];
-    act(`${k}:${r}:stage`,k,r,[['Status',STAGES[i]]],`השלב עודכן: ${STAGES_HE[i]}`,[['Status',prev]]);return;
+    const L=stageList();if(!L[i])return;
+    const prev=j.known?j.status:L[j.si]?.key||'';
+    act(`${k}:${r}:stage`,k,r,[['Status',L[i].key]],`השלב עודכן: ${L[i].he}`,[['Status',prev]]);return;
+  }
+  if(a==='cvreq'){
+    const r=Number(b.dataset.r),j=jobs().find(x=>x.r===r),v=b.dataset.v;if(!j)return;
+    act(`board:${r}:CV request`,'board',r,[['CV request',v]],v?'הבקשה נשמרה. הריצה הבאה תבנה קורות חיים מעודכנים למשרה':'הבקשה בוטלה',[['CV request',j.cvreq]]);return;
+  }
+  if(a==='ivopen'){BUSY['ivadd:'+b.dataset.r]='open';delete BUSY['ivadd:'+b.dataset.r+':err'];render();return}
+  if(a==='ivsave'){
+    const r=Number(b.dataset.r),j=jobs().find(x=>x.r===r);if(!j)return;
+    const id='ivadd:'+r,kind=S.drafts[id+':kind']==='test'?'test':'interview',date=String(S.drafts[id+':date']||'').trim();
+    if(date&&!isDate(date)){BUSY[id+':err']={err:'התאריך לא נראה תקין.'};render();return}
+    if(ivFor(j).some(x=>x.kind===kind&&String(x.date).slice(0,10)===date)){BUSY[id+':err']={err:`כבר יש ${KIND_HE[kind]} למשרה הזו${date?' באותו תאריך':' בלי תאריך'}.`};render();return}
+    const pairs=[['Company',j.company],['Role',j.role],['Job ID',j.id],['Kind',kind],['Date',date],['Stage',ivPick(j,kind)],['Open or closed','Open']].filter(([n])=>has('iv',n));
+    delete BUSY[id+':err'];
+    if(await runWrites(id,()=>appendRow('iv',pairs),`${KIND_HE[kind]} נוסף לראיונות ומבחנים`)){for(const x of [':kind',':date',':stage'])delete S.drafts[id+x];save();render()}
+    return;
+  }
+  if(a==='stname'){
+    const r=Number(b.dataset.r),L=stageList().filter(y=>y.r),x=L.find(y=>y.r===r),t=String(S.drafts['stg:'+r]||'').replace(/\s+/g,' ').trim().slice(0,40);
+    if(!x||!t)return;
+    if(t===x.he){toast('אין שינוי לשמור');return}
+    if(L.some(y=>y.r!==r&&(norm(y.he)===norm(t)||norm(y.key)===norm(t)))){BUSY.stages={err:'כבר יש שלב בשם הזה.'};render();return}
+    if(await act('stages','stages',r,[['Name (Hebrew)',t]],'השם נשמר',[['Name (Hebrew)',x.he]])){delete S.drafts['stg:'+r];save();render()}
+    return;
+  }
+  if(a==='stmove'){
+    const r=Number(b.dataset.r),d=Number(b.dataset.d),L=stageList().filter(y=>y.r),i=L.findIndex(y=>y.r===r),k=i+d;
+    if(i<0||k<0||k>=L.length)return;
+    [L[i],L[k]]=[L[k],L[i]];
+    runWrites('stages',()=>stageOrder(L),'הסדר נשמר');return;
+  }
+  if(a==='stdel'){BUSY[`stg:${b.dataset.r}:del`]='open';render();return}
+  if(a==='stdelgo'){
+    const r=Number(b.dataset.r),L=stageList().filter(y=>y.r),x=L.find(y=>y.r===r);if(!x||KEEP_STAGES.includes(norm(x.key)))return;
+    const u=stageUse(x),to=u.n?($('stto-'+r)?.value||''):'',target=L.find(y=>y.key===to&&y.r!==r);
+    if(u.n&&!target)return;
+    delete BUSY[`stg:${r}:del`];
+    runWrites('stages',async()=>{
+      for(const j of u.b)await writeCells('board',j.r,[['Status',target.key]]);
+      for(const v of u.v)await writeCells('iv',v.r,[['Stage',target.key]]);
+      await writeCells('stages',r,[['Order',''],['Key',''],['Name (Hebrew)',''],['Kind','']]);
+      await stageOrder(stageList().filter(y=>y.r&&y.r!==r));
+    },u.n?`השלב ״${x.he}״ נמחק, ו-${u.n===1?'משרה אחת עברה':u.n+' משרות עברו'} ל״${target.he}״`:`השלב ״${x.he}״ נמחק`);
+    return;
+  }
+  if(a==='stadd'){
+    const t=String(S.drafts['stg:new']||'').replace(/\s+/g,' ').trim().slice(0,40),L=stageList().filter(y=>y.r);
+    if(!t){BUSY.stages={err:'צריך לכתוב שם לשלב.'};render();return}
+    if(L.some(y=>norm(y.he)===norm(t)||norm(y.key)===norm(t))){BUSY.stages={err:'כבר יש שלב בשם הזה.'};render();return}
+    const kd=S.drafts['stg:newkind']||'',kind=kd==='none'?(kindOf('',t)?'none':''):kd;
+    if(await runWrites('stages',()=>appendRow('stages',[['Order',L.length+1],['Key',t],['Name (Hebrew)',t],['Kind',kind]]),'השלב נוסף בסוף הרשימה')){delete S.drafts['stg:new'];delete S.drafts['stg:newkind'];save();render()}
+    return;
   }
   if(a==='ask'){BUSY[b.dataset.id]='confirm';render();return}
   if(a==='showrm'){S.showRm=!S.showRm;save();renderBoard();return}
@@ -786,6 +945,15 @@ document.addEventListener('input',e=>{
   if(t.dataset?.gold){
     const r=t.dataset.gold,id='golden:'+r,dr=S.drafts[id]=S.drafts[id]||{};dr[t.dataset.f]=t.value;save();
     if(t.dataset.f==='score'){const o=t.type==='range'?$('gn-'+r):$('gr-'+r);if(o&&t.value)o.value=t.value}
+  }
+});
+document.addEventListener('change',e=>{
+  const t=e.target;if(!(t instanceof HTMLSelectElement))return;
+  if(t.dataset.dsel){S.drafts[t.dataset.dsel]=t.value;if(/:kind$/.test(t.dataset.dsel))delete S.drafts[t.dataset.dsel.replace(/:kind$/,':stage')];save();render();return}
+  if(t.dataset.stkind){
+    const r=Number(t.dataset.stkind),x=stageList().find(y=>y.r===r);if(!x)return;
+    const v=t.value||(kindOf('',x.he)?'none':'');
+    act('stages','stages',r,[['Kind',v]],'הסימון נשמר',[['Kind',x.kraw]]);
   }
 });
 document.addEventListener('toggle',e=>{const d=e.target;if(d instanceof Element&&d.matches('details.cv')){const r=Number(d.dataset.cv);if(d.open)S.openCv=r;else if(S.openCv===r)S.openCv=null}},true);

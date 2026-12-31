@@ -50,17 +50,19 @@ The agents run on a schedule, morning and evening; the evening run adds only new
 ## The web app (this folder)
 A small static app, in Hebrew and right-to-left, that reads and writes that Sheet.
 
-- **Board:** every job as a full-width strip, sorted by priority, match, stage, date or follow-up. The match bar is red up to 33%, orange to 66% and green above. The stage bar has seven stages (not sent, sent, phone, HR, professional, test, professional 2) and one click moves a job to a stage. Removing a job asks for a reason in one click: inactive or not a fit removes it from every list, and a partial fit (with an optional note) lets the next review decide whether it joins the set-aside list.
+- **Board:** every job as a full-width strip, sorted by priority, match, stage, date or follow-up. The match bar is red up to 33%, orange to 66% and green above. The stage bar follows the Stages tab (by default: not sent, sent, phone, HR, test, professional, professional test, professional 2), marks interview and test stages, and one click moves a job to a stage. Removing a job asks for a reason in one click: inactive or not a fit removes it from every list, and a partial fit (with an optional note) lets the next review decide whether it joins the set-aside list.
 - **Per-job contacts page:** the people found for that job, their role, one line about them, whether I've been in touch, and a link to their LinkedIn profile. Links to the job's and the company's LinkedIn pages sit on every strip.
-- **Tailored CVs:** each CV with the QA note, a box to write back about gaps, and one-click approval when no change is needed.
-- **Interviews, Set aside, Skill gaps, Study plan, Golden set:** removal buttons, a one-click "back to the Board" or removal with a reason, a ranked top 10 of gaps, sprint progress marked by clicking the bar, and in-app rating, tags and notes for a golden set of jobs used to check the scoring.
+- **Tailored CV inside each job:** the CV with the QA note, what changed after feedback, a box to write back about gaps, one-click approval when no change is needed, and a button that asks the next run to rebuild it.
+- **Interviews and tests:** added by hand from a job (kind, date, stage) or by the agents, with the files and the post-interview review (what went well, what to improve, action plan).
+- **Stages:** rename, mark, reorder, add and delete hiring stages; deleting a stage that still holds jobs first asks where they go.
+- **Set aside, Skill gaps, Study plan, Golden set:** removal buttons, a one-click "back to the Board" or removal with a reason, a ranked top 10 of gaps, sprint progress marked by clicking the bar, and in-app rating, tags and notes for a golden set of jobs used to check the scoring.
 
 **Two ways to reach the data, one code base.** Inside Claude, the app calls the Google Sheets connector. On its own site it signs in with Google (OAuth token in the browser, `spreadsheets` scope) and calls the Sheets REST API. No server, no database of its own.
 
-**Safe writes.** The app writes only single cells the user clicks (a stage, a remove mark, a reply, a score). Before each write it re-reads the row and checks that the company and role still match, so a run that reordered the Sheet in the meantime can't make it write into the wrong job. It never writes formula columns. Data from the Sheet is always escaped before it reaches the page.
+**Safe writes.** The app writes only the cells the user clicks (a stage, a remove mark, a reply, a score) or a new row he adds, and a new row goes only into an empty row under the last one. Before each write it re-reads the row and checks that the company and role still match, so a run that reordered the Sheet in the meantime can't make it write into the wrong job. It never writes formula columns. Data from the Sheet is always escaped before it reaches the page.
 
 ## Data
-- One Google Sheet, private to its owner. Tabs: Board, Set aside, Interviews, Tailored CVs, Contacts, Gaps, Study plan, Golden set, plus run logs.
+- One Google Sheet, private to its owner. Tabs: Board, Stages, Set aside, Interviews, Tailored CVs, Contacts, Gaps, Study plan, Study material, Golden set, plus run logs.
 - Columns are read by header name, so the agents can add columns without breaking the app; a feature whose column doesn't exist yet stays hidden.
 - Each job gets a stable job ID from the agents, which joins the Board to its contacts and tailored CV even when rows move between runs.
 - No data, IDs or personal details are in this repository. The Sheet ID and the OAuth client ID come from environment variables at build time.

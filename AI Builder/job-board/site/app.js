@@ -628,6 +628,12 @@ function gameBox(x,m){
 ${st.miss&&!won?`<p class="small">${esc(st.miss)}</p>`:''}${won?'<p class="pass">כל הכבוד, הכל נכון.</p>':''}
 ${st.t?`<div class="row"><button type="button" class="ghost" data-act="gmreset" data-n="${esc(x.n)}">משחק מחדש</button></div>`:''}</details>`;
 }
+function prepNote(m){
+  if(!has('material','Quiz')&&!has('material','Game'))return '';
+  const q=has('material','Quiz')&&!quizOf(m).length,g=has('material','Game')&&!gameOf(m);
+  if(!q&&!g)return '';
+  return `<p class="small">${q&&g?'הבוחן והמשחק למפגש הזה עוד בהכנה.':q?'הבוחן למפגש הזה עוד בהכנה.':'המשחק למפגש הזה עוד בהכנה.'}${q?' בינתיים אפשר לסמן ״סיימתי״ כשמסיימים, וזה נספר בהתקדמות.':''}</p>`;
+}
 function sessionCard(x,M,t){
   const d=isDone(x.status),m=M[x.n]||{},id=`study:${x.r}:Status`,canMark=has('study','Status'),sp=splitSession(x.session);
   return `<article class="card">
@@ -639,7 +645,7 @@ ${line('גרסה ליום קשה',x.hard)}
 ${line('איך יודעים שסיימתי',x.proof)}
 ${x.src||m.more?`<div class="src">${sourceLine('המקור',x.src,'')}${moreSources(m.more)}</div>`:''}
 ${m.text?`<details><summary>חומר לימוד</summary><div class="material" dir="auto">${esc(m.text)}</div></details>`:''}
-${quizBox(x,m)}${gameBox(x,m)}
+${quizBox(x,m)}${gameBox(x,m)}${prepNote(m)}
 ${m.test?`<details><summary>תרגיל</summary><div class="material" dir="auto">${esc(m.test)}</div>${m.answers?`<details><summary>תשובה</summary><div class="material" dir="auto">${esc(m.answers)}</div></details>`:''}</details>`:''}
 ${canMark?`<div class="row"><button type="button" class="done-btn" data-act="done" data-id="${esc(id)}" data-v="${d?'':'Done'}" aria-pressed="${d}"${BUSY[id]==='busy'?' disabled':''}>${d?'בוצע ✓':'סימון: סיימתי'}</button></div>${busyNote(id)}`:''}
 </article>`;

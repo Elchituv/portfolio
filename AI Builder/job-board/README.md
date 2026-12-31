@@ -57,7 +57,7 @@ A small static app, in Hebrew and right-to-left, that reads and writes that Shee
 - **Stages:** rename, mark, reorder, add and delete hiring stages; deleting a stage that still holds jobs first asks where they go.
 - **Set aside, Skill gaps, Study plan, Golden set:** removal buttons, a one-click "back to the Board" or removal with a reason, a ranked top 10 of gaps, sprint progress marked by clicking the bar, and in-app rating, tags and notes for a golden set of jobs used to check the scoring.
 
-**Two ways to reach the data, one code base.** Inside Claude, the app calls the Google Sheets connector. On its own site it signs in with Google (OAuth token in the browser, `spreadsheets` scope) and calls the Sheets REST API. No server, no database of its own.
+**Two ways to reach the data, one code base.** Inside Claude, the app calls the Google Sheets connector. On its own site it signs in with Google (OAuth token in the browser, `spreadsheets` scope) and calls the Sheets REST API. Interview recordings and transcripts are uploaded from the site to a private Drive folder with the narrow `drive.file` scope, which only reaches files the app itself created, and the file link goes into the interview's row for the agents to analyse. No server, no database of its own.
 
 **Safe writes.** The app writes only the cells the user clicks (a stage, a remove mark, a reply, a score) or a new row he adds, and a new row goes only into an empty row under the last one. Before each write it re-reads the row and checks that the company and role still match, so a run that reordered the Sheet in the meantime can't make it write into the wrong job. It never writes formula columns. Data from the Sheet is always escaped before it reaches the page.
 

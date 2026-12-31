@@ -472,7 +472,31 @@ function ivReview(x){
   const f=ivFiles(x),wait=/תמלול|transcript/i.test(x.analysed||'');
   const st=f.length&&!x.analysed?'<p class="small">הקבצים מחכים לניתוח בריצה הבאה.</p>':wait?'<p class="small">מחכה לתמלול לפני הניתוח.</p>':'';
   return `${f.length?`<div class="row">${f.map((u,i)=>aBtn(u,f.length>1?`קובץ ${i+1}`:'הקובץ','ghost')).join('')}</div>`:''}${st}
-${line('מה הלך טוב',x.good)}${line('מה לשפר',x.improve)}${line('תוכנית פעולה',x.plan)}`;
+${line('מה הלך טוב',x.good)}${line('מה לשפר',x.improve)}${line('תוכנית פעולה',x.plan)}${upArea(x)}`;
+}
+const PENDING={};
+const UP_ACCEPT='audio/*,video/mp4,.mp4,.m4a,.mp3,.wav,.json,.txt,.vtt,.srt,image/*,application/json,text/plain';
+function upArea(x){
+  if(!has('iv','Files')||x.closed)return '';
+  if(!src?.upload)return https(CFG.siteUrl)?`<p class="small">העלאת הקלטות ותמלולים עובדת <a href="${esc(CFG.siteUrl)}" target="_blank" rel="noopener noreferrer">באתר העצמאי</a>.</p>`:'';
+  const id=`up:${x.r}`,b=BUSY[id],p=PENDING[x.r]||[];
+  if(b&&b.n)return `<p class="small">מעלה קובץ ${b.i} מתוך ${b.n} · ${Math.round((b.p||0)*100)}%</p>`;
+  if(b!=='open')return `${busyNote(id)}<div class="row"><button type="button" data-act="upopen" data-r="${x.r}">העלאת קבצים</button></div>`;
+  return `<div class="box"><p><b>העלאת קבצים לראיון</b></p><p class="small">הקלטה, וידאו, תמלול (TXT או JSON) או תמונות. הקבצים נשמרים בתיקייה פרטית ב-Drive שלך, והריצה הבאה תנתח אותם.</p>
+<input type="file" multiple accept="${UP_ACCEPT}" data-upfile="${x.r}" aria-label="בחירת קבצים">
+${p.length?`<p class="small">נבחרו: ${p.map(f=>`<bdi>${esc(f.name)}</bdi>`).join(', ')}</p>`:''}
+${busyNote(id+':err')}<div class="row"><button type="button" class="pop" data-act="upgo" data-r="${x.r}">העלאה</button><button type="button" data-act="upno" data-r="${x.r}">ביטול</button></div></div>`;
+}
+async function addFileLink(r,link){
+  const k='iv',ids=IDS[k].map(n=>colIdx(k,n)).filter(i=>i>=0),c=colIdx(k,'Files'),w=colIdx(k,'Analysed on');
+  if(c<0)throw {code:'no_col'};
+  const row=(await src.readRange(`${qt(SHEET[k])}!A${r}:${letter(Math.max(...ids,c,w))}${r}`))[0]||[],cur=R[k][r-1]||[];
+  if(!row.length)throw {code:'gone'};
+  for(const i of ids)if(norm(row[i])!==norm(cur[i]))throw {code:'moved'};
+  const list=String(row[c]||'').split(/\n+/).map(t=>t.trim()).filter(Boolean);if(!list.includes(link))list.push(link);
+  await src.write(`${qt(SHEET[k])}!${letter(c)}${r}`,[[list.join('\n')]]);cur[c]=list.join('\n');
+  if(w>=0&&String(row[w]||'').trim()){await src.write(`${qt(SHEET[k])}!${letter(w)}${r}`,[['']]);cur[w]=''}
+  R[k][r-1]=cur;D[k]=rows(R[k]);src.after(k);
 }
 function renderIv(){
   const el=$('ivList');
@@ -660,7 +684,34 @@ function googleSource(){
   const API='https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(SID);
   const SCOPE='https://www.googleapis.com/auth/spreadsheets';
   let token=null,exp=0,timer=0,titles=null,client=null,cb=null,gis=null,onTok=null,onTokErr=null;
+  const DSCOPE='https://www.googleapis.com/auth/drive.file',DAPI='https://www.googleapis.com';
+  let dtok=null,dexp=0,dclient=null,onD=null,onDErr=null;
   try{const t=JSON.parse(sessionStorage.getItem('jobboard.tok')||'null');if(t&&t.exp>Date.now()+60000){token=t.token;exp=t.exp}}catch(e){}
+  try{const t=JSON.parse(sessionStorage.getItem('jobboard.dtok')||'null');if(t&&t.exp>Date.now()+60000){dtok=t.token;dexp=t.exp}}catch(e){}
+  const driveReady=()=>!!dtok&&Date.now()<dexp-30000;
+  async function dfail(r){
+    if(r.status===401){dtok=null;try{sessionStorage.removeItem('jobboard.dtok')}catch(e){}return {code:'drive_signin'}}
+    let t='';try{t=await r.text()}catch(e){}
+    if(r.status===403&&/accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(t))return {code:'drive_api_off'};
+    if(r.status===403&&/insufficient/i.test(t))return {code:'drive_signin'};
+    return {code:'upload_failed',status:r.status};
+  }
+  async function dapi(path,opt={}){
+    if(!driveReady())throw {code:'drive_signin'};
+    const r=await fetch(DAPI+path,{...opt,headers:{Authorization:'Bearer '+dtok,'Content-Type':'application/json; charset=UTF-8',...(opt.headers||{})}});
+    if(!r.ok)throw await dfail(r);
+    return r;
+  }
+  async function folder(){
+    const FK='jobboard.folder';let id='';try{id=localStorage.getItem(FK)||''}catch(e){}
+    if(id){try{const f=await (await dapi('/drive/v3/files/'+encodeURIComponent(id)+'?fields=id,trashed')).json();if(f.id&&!f.trashed)return id}catch(e){if(e.code!=='upload_failed')throw e}}
+    const name='לוח המשרות - קבצי ראיונות';
+    const q=encodeURIComponent(`mimeType='application/vnd.google-apps.folder' and name='${name}' and trashed=false`);
+    const l=await (await dapi('/drive/v3/files?q='+q+'&fields=files(id)&spaces=drive')).json();
+    id=l.files?.[0]?.id||(await (await dapi('/drive/v3/files?fields=id',{method:'POST',body:JSON.stringify({name,mimeType:'application/vnd.google-apps.folder'})})).json()).id;
+    try{localStorage.setItem(FK,id)}catch(e){}
+    return id;
+  }
   function loadGis(){
     if(gis)return gis;
     gis=new Promise((res,rej)=>{if(window.google?.accounts?.oauth2)return res();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=()=>res();s.onerror=()=>{gis=null;rej({code:'gis_failed'})};document.head.appendChild(s)});
@@ -698,7 +749,7 @@ function googleSource(){
         client.requestAccessToken({prompt:token?'':'select_account'});
       });
     },
-    signOut(){if(token&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(token,()=>{});token=null;exp=0;try{sessionStorage.removeItem('jobboard.tok')}catch(e){}this.stop()},
+    signOut(){if(window.google?.accounts?.oauth2){if(token)google.accounts.oauth2.revoke(token,()=>{});if(dtok)google.accounts.oauth2.revoke(dtok,()=>{})}token=null;exp=0;dtok=null;dexp=0;try{sessionStorage.removeItem('jobboard.tok');sessionStorage.removeItem('jobboard.dtok')}catch(e){}this.stop()},
     async start(onData,onErr){
       cb={onData,onErr};this.stop();
       await loadAll();
@@ -707,6 +758,36 @@ function googleSource(){
     stop(){clearInterval(timer);timer=0},
     refresh(){titles=null;return loadAll()},
     async readRange(range){return (await api('/values/'+encodeURIComponent(range))).values||[]},
+    driveReady,
+    driveSignIn(){
+      /* must run inside the click, so the browser lets the pop-up open */
+      return new Promise((res,rej)=>{
+        if(!window.google?.accounts?.oauth2){loadGis().catch(()=>{});return rej({code:'gis_failed'})}
+        dclient=dclient||google.accounts.oauth2.initTokenClient({client_id:CFG.googleClientId,scope:DSCOPE,callback:r=>onD&&onD(r),error_callback:e=>onDErr&&onDErr(e)});
+        onD=r=>{
+          if(r.error)return rej({code:'drive_denied'});
+          const ok=google.accounts.oauth2.hasGrantedAllScopes?google.accounts.oauth2.hasGrantedAllScopes(r,DSCOPE):String(r.scope||DSCOPE).includes(DSCOPE);
+          if(!ok)return rej({code:'drive_denied'});
+          dtok=r.access_token;dexp=Date.now()+(Number(r.expires_in)||3600)*1000;try{sessionStorage.setItem('jobboard.dtok',JSON.stringify({token:dtok,exp:dexp}))}catch(e){}res();
+        };
+        onDErr=e=>rej({code:e?.type==='popup_closed'?'popup_closed':'drive_denied'});
+        dclient.requestAccessToken({prompt:''});
+      });
+    },
+    async upload(file,name,onProgress){
+      const parent=await folder(),type=file.type||'application/octet-stream';
+      const r=await dapi('/upload/drive/v3/files?uploadType=resumable&fields=id,webViewLink',{method:'POST',headers:{'X-Upload-Content-Type':type,'X-Upload-Content-Length':String(file.size)},body:JSON.stringify({name,parents:[parent]})});
+      const loc=r.headers.get('Location');
+      if(!loc||!/^https:\/\/www\.googleapis\.com\//.test(loc))throw {code:'upload_failed'};
+      const f=await new Promise((res,rej)=>{
+        const x=new XMLHttpRequest();x.open('PUT',loc);x.setRequestHeader('Content-Type',type);
+        x.upload.onprogress=e=>{if(e.lengthComputable&&onProgress)onProgress(e.loaded/e.total)};
+        x.onload=()=>{if(x.status>=200&&x.status<300){try{res(JSON.parse(x.responseText))}catch(e){rej({code:'upload_failed'})}}else rej({code:x.status===401?'drive_signin':'upload_failed'})};
+        x.onerror=()=>rej({code:'upload_failed'});x.send(file);
+      });
+      if(!f?.id)throw {code:'upload_failed'};
+      return https(f.webViewLink)?f.webViewLink:'https://drive.google.com/file/d/'+encodeURIComponent(f.id)+'/view';
+    },
     async write(range,values){await api('/values/'+encodeURIComponent(range)+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({range,majorDimension:'ROWS',values})})},
     after(){}
   };
@@ -751,7 +832,7 @@ async function refresh(){
 
 /* ---------- writing one cell, after checking the row is still the same job ---------- */
 const IDS={board:['Job ID','Company','Role'],iv:['Company','Role'],tcv:['Job ID','Company','Role'],aside:['Job ID','Company','Role'],golden:['#','Company','Role'],study:['#','One goal'],stages:['Key']};
-const WMSG={approval_required:'השינוי צריך את האישור שלך. אפשר ללחוץ שוב ולאשר.',not_in_manifest:'לדף הזה אין הרשאה לשנות את הגיליון.',blocked_by_policy:'שינוי הגיליון לא זמין לדף הזה.',needs_reauth:'צריך להתחבר שוב ל-Google Sheets.',signin_needed:'צריך להתחבר שוב עם Google.',no_access:'לחשבון הזה אין הרשאת עריכה בגיליון.',moved:'הגיליון השתנה מאז שהדף נטען, אז לא שמרתי כלום. הדף מתרענן, ואפשר לנסות שוב.',gone:'השורה הזו כבר לא נמצאת בגיליון.',no_col:'העמודה הזו עוד לא קיימת בגיליון.'};
+const WMSG={approval_required:'השינוי צריך את האישור שלך. אפשר ללחוץ שוב ולאשר.',not_in_manifest:'לדף הזה אין הרשאה לשנות את הגיליון.',blocked_by_policy:'שינוי הגיליון לא זמין לדף הזה.',needs_reauth:'צריך להתחבר שוב ל-Google Sheets.',signin_needed:'צריך להתחבר שוב עם Google.',no_access:'לחשבון הזה אין הרשאת עריכה בגיליון.',moved:'הגיליון השתנה מאז שהדף נטען, אז לא שמרתי כלום. הדף מתרענן, ואפשר לנסות שוב.',gone:'השורה הזו כבר לא נמצאת בגיליון.',no_col:'העמודה הזו עוד לא קיימת בגיליון.',drive_denied:'לא קיבלתי הרשאה לשמור קבצים ב-Drive. אפשר לנסות שוב ולאשר בחלון של Google.',drive_signin:'צריך לאשר שוב את שמירת הקבצים ב-Drive. אפשר ללחוץ שוב על העלאה.',popup_closed:'חלון האישור של Google נסגר לפני האישור. אפשר לנסות שוב.',gis_failed:'החיבור ל-Google עוד נטען. אפשר לנסות שוב בעוד רגע.',drive_api_off:'שמירת קבצים ב-Drive עוד לא מופעלת בפרויקט של האתר.',upload_failed:'ההעלאה לא הצליחה. אפשר לנסות שוב.',too_big:'הקובץ גדול מדי (עד 1GB לקובץ).'};
 async function writeCells(k,r,pairs){
   const v=R[k];if(!v||!src)throw {code:'gone'};
   const ids=IDS[k].map(n=>colIdx(k,n)).filter(i=>i>=0);
@@ -873,6 +954,27 @@ document.addEventListener('click',async e=>{
     if(await runWrites('stages',()=>appendRow('stages',[['Order',L.length+1],['Key',t],['Name (Hebrew)',t],['Kind',kind]]),'השלב נוסף בסוף הרשימה')){delete S.drafts['stg:new'];delete S.drafts['stg:newkind'];save();render()}
     return;
   }
+  if(a==='upopen'){BUSY['up:'+b.dataset.r]='open';delete BUSY['up:'+b.dataset.r+':err'];render();return}
+  if(a==='upno'){const r=b.dataset.r;delete BUSY['up:'+r];delete BUSY['up:'+r+':err'];delete PENDING[r];render();return}
+  if(a==='upgo'){
+    const r=Number(b.dataset.r),id='up:'+r,files=[...(PENDING[r]||[])],x=interviews().find(y=>y.r===r);
+    if(!x||!src?.upload)return;
+    if(!files.length){BUSY[id+':err']={err:'צריך לבחור קובץ אחד לפחות.'};render();return}
+    if(files.some(f=>f.size>1073741824)){BUSY[id+':err']={err:WMSG.too_big};render();return}
+    delete BUSY[id+':err'];
+    if(!src.driveReady()){try{await src.driveSignIn()}catch(e){BUSY[id+':err']={err:WMSG[e?.code]||WMSG.drive_denied};render();return}}
+    let done=0;
+    try{
+      for(const f of files){
+        BUSY[id]={i:done+1,n:files.length,p:0};render();
+        const tag=[x.company,x.role,x.kind?KIND_HE[x.kind]:'',isDate(x.date)?x.date.slice(0,10):''].filter(Boolean).join(' · ');
+        const link=await src.upload(f,`${tag} · ${f.name}`.slice(0,200),p=>{BUSY[id]={i:done+1,n:files.length,p};renderIv()});
+        await addFileLink(r,link);done++;
+      }
+      delete BUSY[id];delete PENDING[r];render();toast(done===1?'הקובץ נשמר ב-Drive, והריצה הבאה תנתח אותו':`${done} קבצים נשמרו ב-Drive, והריצה הבאה תנתח אותם`);
+    }catch(e){BUSY[id]='open';BUSY[id+':err']={err:(done?`${done} קבצים נשמרו. `:'')+(WMSG[e?.code]||WMSG.upload_failed)};PENDING[r]=files.slice(done);render();if(e?.code==='moved'||e?.code==='gone')refresh()}
+    return;
+  }
   if(a==='ask'){BUSY[b.dataset.id]='confirm';render();return}
   if(a==='showrm'){S.showRm=!S.showRm;save();renderBoard();return}
   if(a==='rmwhy'){
@@ -948,7 +1050,9 @@ document.addEventListener('input',e=>{
   }
 });
 document.addEventListener('change',e=>{
-  const t=e.target;if(!(t instanceof HTMLSelectElement))return;
+  const t=e.target;
+  if(t instanceof HTMLInputElement&&t.dataset.upfile){PENDING[t.dataset.upfile]=[...(t.files||[])];delete BUSY['up:'+t.dataset.upfile+':err'];renderIv();return}
+  if(!(t instanceof HTMLSelectElement))return;
   if(t.dataset.dsel){S.drafts[t.dataset.dsel]=t.value;if(/:kind$/.test(t.dataset.dsel))delete S.drafts[t.dataset.dsel.replace(/:kind$/,':stage')];save();render();return}
   if(t.dataset.stkind){
     const r=Number(t.dataset.stkind),x=stageList().find(y=>y.r===r);if(!x)return;

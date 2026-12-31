@@ -119,7 +119,7 @@ function jobs(){
     return {r:o._r,pri:num(col(o,'Priority')),company:col(o,'Company'),role,loc,area:area(loc),
       lvl:col(o,'Level')||level(role),fams:fams(role),match:num(col(o,'Match')),
       met:col(o,'Must-haves met'),must:col(o,'Must-haves in','Must-haves'),cv:col(o,'Best CV'),
-      letter:col(o,'Best cover'),gap:col(o,'Gap'),link:col(o,'Job link'),source:col(o,'Source'),
+      letter:col(o,'Best cover'),gap:col(o,'Gap or point','Gap or'),gapjob:col(o,'Gap in the job'),link:col(o,'Job link'),source:col(o,'Source'),
       li:col(o,'LinkedIn job'),coli:col(o,'Company LinkedIn'),id:col(o,'Job ID'),
       found:col(o,'Date found'),checked:col(o,'Last checked'),status,si,known:sIdx(status)>=0,next:col(o,'Next step'),
       follow:col(o,'Follow-up'),close,closed:!!close,rm:col(o,'Remove'),cvreq:col(o,'CV request'),removed:flagged(col(o,'Remove')),gone:flagged(col(o,'Remove'))&&!PARTIAL.test(col(o,'Remove'))};
@@ -162,7 +162,8 @@ function ivLive(){const g=goneKeys();return interviews().filter(x=>!isGone(g,x))
 function tcvs(){
   return (D.tcv||[]).map(o=>({r:o._r,date:col(o,'Date'),company:col(o,'Company'),role:col(o,'Role'),link:col(o,'Job link'),tag:col(o,'Tag'),base:col(o,'Base CV'),
     match:col(o,'Match after'),file:col(o,'Tailored CV'),verdict:col(o,'QA verdict'),changed:col(o,'What the Resume','What changed'),note:col(o,'QA note'),
-    ad:col(o,'Ad checked'),reply:col(o,'Your reply'),after:col(o,'Changes after feedback'),id:col(o,'Job ID'),removed:flagged(col(o,'Remove'))}));
+    ad:col(o,'Ad checked'),reply:col(o,'Your reply'),after:col(o,'Changes after feedback'),id:col(o,'Job ID'),removed:flagged(col(o,'Remove')),
+    cover:col(o,'Cover letter'),coverBase:col(o,'What the cover letter'),gcv:col(o,'Gap in the resume'),gcl:col(o,'Gap in the cover')}));
 }
 function goneKeys(){
   const s=new Set();
@@ -381,6 +382,7 @@ function strip(j){
  ${j.close?line('סיבת הסגירה',j.close):''}
  ${line('הצעד הבא',j.next)}
  ${line('מה לבדוק',j.gap)}
+ ${gapJob(j)}
  ${cv?cvBox(j,cv):cvReq(j,true)}
  ${ivAdd(j)}
  ${dlist([['דרישות החובה במודעה',j.must],['קורות החיים המתאימים',j.cv],['מכתב מקדים',j.letter],['מקור',j.source],['נמצאה',fmt(j.found)],['נבדקה לאחרונה',fmt(j.checked)],['תאריך מעקב',fmt(j.follow)]])}
@@ -422,7 +424,7 @@ function renderJob(){
 <article class="job"><div class="jh"><div><h3 dir="auto">${esc(j.role)}</h3><p class="co" dir="auto">${esc(j.company)}</p><p class="meta"><bdi>${esc(j.loc||'מיקום לא צוין')}</bdi></p></div>
 <div class="meters">${meter('התאמה לקורות החיים',j.match)}</div>
 <div class="links">${cv?aBtn(cv.file,'קורות החיים למשרה'):''}${aBtn(j.link,'המודעה')}${aBtn(lu,ll)}${aBtn(cu,cl)}</div></div>
-<div class="jb">${apply?line('הדרך הטובה להגיש',apply):''}${cv?cvBox(j,cv):cvReq(j,true)}${ivAdd(j)}</div></article>
+<div class="jb">${apply?line('הדרך הטובה להגיש',apply):''}${gapJob(j)}${cv?cvBox(j,cv):cvReq(j,true)}${ivAdd(j)}</div></article>
 <h2 style="margin-top:24px">אנשי קשר למשרה</h2>
 ${ppl.length?`<div class="people">${ppl.map(c=>`<article class="card person">
 <h3 dir="auto">${esc(c.name)}</h3>
@@ -437,19 +439,33 @@ function tcvFor(j){
   const l=tcvs().filter(x=>!x.removed);
   return l.find(x=>I&&norm(x.id)===I)||l.find(x=>!x.id&&L&&norm(x.link)===L)||l.find(x=>!x.id&&jobKey(x.company,x.role)===K)||null;
 }
+const marked=v=>/^\s*(כן|yes|true|x|v|✓)\s*$/i.test(v||'');
 function cvBox(j,x){
   if(!x)return '';
-  const [vh,vc]=verdict(x.verdict),nochange=NOCHANGE.test(x.verdict),rid=`tcv:${x.r}:Your reply`;
-  return `<details class="cv"${S.openCv===x.r?' open':''} data-cv="${x.r}"><summary>קורות החיים למשרה · <span class="chip ${vc}">${esc(vh)}</span>${x.match?` <span class="small">התאמה אחרי הבדיקה: ${esc(ofHe(x.match))}</span>`:''}</summary>
+  const [vh,vc]=verdict(x.verdict),nochange=NOCHANGE.test(x.verdict),rid=`tcv:${x.r}:Your reply`,hasCover=has('tcv','Cover letter');
+  const fixed=(k,v)=>`<p class="line"><span>${esc(k)}</span><bdi>${v?esc(ofHe(v)):'<span class="small">עוד לא נכתב</span>'}</bdi></p>`;
+  const mark=(h,label,v)=>{const id=`tcv:${x.r}:${h}`,on=marked(v);return has('tcv',h)?`<button type="button" class="mark" data-act="cvmark" data-id="${esc(id)}" data-v="${on?'':'כן'}" aria-pressed="${on}"${BUSY[id]==='busy'?' disabled':''}>${on?'✓ ':''}${esc(label)}</button>`:''};
+  const marks=mark('Gap in the resume','פער בקורות החיים',x.gcv)+mark('Gap in the cover letter','פער במכתב המקדים',x.gcl);
+  return `<details class="cv"${S.openCv===x.r?' open':''} data-cv="${x.r}"><summary>${hasCover?'קורות החיים והמכתב למשרה':'קורות החיים למשרה'} · <span class="chip ${vc}">${esc(vh)}</span></summary>
 <div class="jb" style="border:0;padding-top:6px">
-${x.base?`<p class="small">נבנו מתוך: <bdi>${esc(x.base)}</bdi></p>`:''}
-${x.note?(nochange?line('למה אין צורך בשינוי',x.note):`<p class="ask"><span>מה לבדוק לפני השליחה</span><bdi>${esc(x.note)}</bdi></p>`):''}
-${line('מה שונה בקורות החיים',x.changed)}
+<div class="row">${aBtn(x.file,'פתיחת קורות החיים','pop')}${hasCover?(https(x.cover)?aBtn(x.cover,'פתיחת המכתב המקדים','pop'):'<span class="small">המכתב המקדים עוד נכתב.</span>'):''}</div>
+${x.base?`<p class="small">קורות החיים נבנו מתוך: <bdi>${esc(x.base)}</bdi></p>`:''}${x.coverBase?`<p class="small">המכתב נבנה מתוך: <bdi>${esc(x.coverBase)}</bdi></p>`:''}
+${fixed('התאמה אחרי הבדיקה',x.match)}
+${x.note&&!nochange?`<p class="ask"><span>מה לבדוק לפני השליחה</span><bdi>${esc(x.note)}</bdi></p>`:fixed('מה לבדוק לפני השליחה',x.note)}
+${fixed('מה שונה בקורות החיים',x.changed)}
 ${line('מה שיניתי אחרי ההערות שלך',x.after)}
-<div class="row">${aBtn(x.file,'פתיחת קורות החיים','pop')}</div>
-${cvReq(j)}
+${marks?`<div class="row marks">${marks}</div>${busyNote(`tcv:${x.r}:Gap in the resume`)}${busyNote(`tcv:${x.r}:Gap in the cover letter`)}`:''}
 ${has('tcv','Your reply')?replyBox(rid,x.reply,nochange):''}
+${cvReq(j)}
 </div></details>`;
+}
+function gapJob(j){
+  if(!j||j.removed||!has('board','Gap in the job'))return '';
+  const id=`board:${j.r}:Gap in the job`,b=BUSY[id];
+  if(b==='busy')return busyNote(id);
+  if(b==='open'){const d=S.drafts[id]??j.gapjob;return `<div class="box"><label for="d-${esc(id)}"><b>פער במשרה</b></label><textarea id="d-${esc(id)}" data-draft="${esc(id)}" maxlength="500" placeholder="מה חסר לך מול הדרישות של המשרה הזו?">${esc(d)}</textarea>
+<div class="row"><button type="button" class="pop" data-act="gjsave" data-r="${j.r}">שמירה</button><button type="button" data-act="no" data-id="${esc(id)}">ביטול</button></div></div>`}
+  return `${j.gapjob?line('פער במשרה',j.gapjob):''}${busyNote(id)}<div class="row"><button type="button" data-act="gjopen" data-id="${esc(id)}">${j.gapjob?'עריכת הפער במשרה':'פער במשרה'}</button></div>`;
 }
 function cvReq(j,alone){
   if(!j||!has('board','CV request')||j.removed)return '';
@@ -481,12 +497,13 @@ ${has('iv','Stage')&&st.length?`<label><span>שלב בתהליך</span><select d
 ${busyNote(id+':err')}<div class="row"><button type="button" class="pop" data-act="ivsave" data-r="${j.r}">הוספה לראיונות ומבחנים</button><button type="button" data-act="no" data-id="${id}">ביטול</button></div></div>`;
 }
 function replyBox(id,reply,nochange){
-  const d=S.drafts[id]??'';
+  const d=S.drafts[id]??'',done=/^\s*טופל/.test(reply||'');
   return `<div class="reply">
-${reply?`<p class="said"><span>התשובה ששלחת, מחכה לריצה הבאה</span><bdi>${esc(reply)}</bdi></p>`:''}
+${reply?`<p class="said"><span>${done?'ההערה שלך טופלה':'ההערה ששלחת, מחכה לריצה הבאה'}</span><bdi>${esc(String(reply).replace(/^\s*טופל[^:]*:\s*/,''))}</bdi></p>`:''}
 ${nochange&&!reply?`<div class="row"><button type="button" class="pop" data-act="approve" data-id="${esc(id)}">מאשר, אין צורך בשינוי</button></div>`:''}
-<label for="d-${esc(id)}">${nochange?'תשובה בכתב':'יש פער במשרה? כתוב לי כאן'}</label>
-<textarea id="d-${esc(id)}" data-draft="${esc(id)}" placeholder="${nochange?'למשל: מסכים, או מה בכל זאת כדאי לשנות':'מה חסר או לא מדויק בקורות החיים למשרה הזו?'}">${esc(d)}</textarea>
+<label for="d-${esc(id)}">הערות</label>
+<textarea id="d-${esc(id)}" data-draft="${esc(id)}" placeholder="מה לתקן בקורות החיים או במכתב למשרה הזו?">${esc(d)}</textarea>
+<p class="small">ההערות משפרות גם את קורות החיים והמכתבים למשרות דומות.</p>
 <div class="row"><button type="button" data-act="send" data-id="${esc(id)}">שליחה</button></div>
 ${busyNote(id)}
 </div>`;
@@ -1061,6 +1078,15 @@ document.addEventListener('click',async e=>{
       }
       delete BUSY[id];delete PENDING[r];render();toast(done===1?'הקובץ נשמר ב-Drive, והריצה הבאה תנתח אותו':`${done} קבצים נשמרו ב-Drive, והריצה הבאה תנתח אותם`);
     }catch(e){BUSY[id]='open';BUSY[id+':err']={err:(done?`${done} קבצים נשמרו. `:'')+(WMSG[e?.code]||WMSG.upload_failed)};PENDING[r]=files.slice(done);render();if(e?.code==='moved'||e?.code==='gone')refresh()}
+    return;
+  }
+  if(a==='cvmark'){const {k,r,h}=parseId(b.dataset.id),v=b.dataset.v;act(b.dataset.id,k,r,[[h,v]],v?`סימנתי: ${h==='Gap in the resume'?'פער בקורות החיים':'פער במכתב המקדים'}. הריצה הבאה תתקן`:'הסימון בוטל',[[h,v?'':'כן']]);return}
+  if(a==='gjopen'){BUSY[b.dataset.id]='open';render();setTimeout(()=>$('d-'+b.dataset.id)?.focus(),0);return}
+  if(a==='gjsave'){
+    const r=Number(b.dataset.r),j=jobs().find(x=>x.r===r),id=`board:${r}:Gap in the job`;if(!j)return;
+    const t=String(S.drafts[id]??j.gapjob).replace(/\s+/g,' ').trim().slice(0,500);
+    if(t===j.gapjob){delete BUSY[id];delete S.drafts[id];save();render();return}
+    if(await act(id,'board',r,[['Gap in the job',t]],t?'הפער במשרה נשמר':'הפער במשרה נמחק',[['Gap in the job',j.gapjob]])){delete S.drafts[id];save();render()}
     return;
   }
   if(a==='ask'){BUSY[b.dataset.id]='confirm';render();return}

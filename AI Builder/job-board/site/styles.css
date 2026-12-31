@@ -210,3 +210,6 @@ button[disabled]{opacity:.45;cursor:not-allowed}
 .seq{margin:8px 0;padding-inline-start:22px;display:grid;gap:4px}
 .pass{color:#1b7a4a;font-weight:700}
 .manual input{min-height:40px}
+
+.job .mark{border-radius:99px}
+.job .mark[aria-pressed=true]{background:var(--amber);border-color:var(--amber);color:#1b2340}

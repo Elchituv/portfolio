@@ -155,7 +155,7 @@ function interviews(){
   return (D.iv||[]).map(o=>({r:o._r,company:col(o,'Company'),role:col(o,'Role'),applied:col(o,'Applied'),found:col(o,'Found in'),
     stage:col(o,'Stage'),open:col(o,'Open or closed'),news:col(o,'Last news'),next:col(o,'Next step'),prep:col(o,'Interview prep'),
     people:col(o,'People'),fs:col(o,'Failures'),ask:col(o,'Confirm with you'),checked:col(o,'Last checked'),removed:flagged(col(o,'Remove')),
-    id:col(o,'Job ID'),kind:kindOf(col(o,'Kind'),''),date:col(o,'Date'),files:col(o,'Files'),good:col(o,'What went well'),improve:col(o,'What to improve'),plan:col(o,'Action plan'),analysed:col(o,'Analysed on')})).map(x=>({...x,closed:CLOSED.test(x.open)}));
+    id:col(o,'Job ID'),link:col(o,'Job link'),kind:kindOf(col(o,'Kind'),''),date:col(o,'Date'),files:col(o,'Files'),good:col(o,'What went well'),improve:col(o,'What to improve'),plan:col(o,'Action plan'),analysed:col(o,'Analysed on')})).map(x=>({...x,closed:CLOSED.test(x.open)}));
 }
 function ivLive(){const g=goneKeys();return interviews().filter(x=>!isGone(g,x))
 }
@@ -508,6 +508,16 @@ ${nochange&&!reply?`<div class="row"><button type="button" class="pop" data-act=
 ${busyNote(id)}
 </div>`;
 }
+function ivJob(x){
+  const I=norm(x.id),K=jobKey(x.company,x.role),js=jobs().filter(j=>!j.gone);
+  return (I&&js.find(j=>norm(j.id)===I))||(!I||!js.some(j=>norm(j.id)===I)?js.find(j=>jobKey(j.company,j.role)===K):null)||null;
+}
+function ivLinks(x){
+  const j=ivJob(x),ad=https(x.link)?x.link:j&&https(j.link)?j.link:'';
+  const own=j?`<a class="btn go" href="#job-${esc(routeId(j))}">דף המשרה</a>`:'';
+  const b=own+aBtn(ad,'המודעה');
+  return b?`<div class="links">${b}</div>`:'<div></div>';
+}
 function ivFiles(x){return String(x.files||'').split(/\n+/).map(t=>t.trim()).filter(https)}
 function ivReview(x){
   const f=ivFiles(x),wait=/תמלול|transcript/i.test(x.analysed||'');
@@ -548,7 +558,7 @@ function renderIv(){
   return `<article class="job${closed?' dim':''}">
 <div class="jh"><div><div class="tags">${closed?'<span class="chip">התהליך נסגר</span>':'<span class="chip hot">פתוח</span>'}${x.kind?`<span class="chip">${KIND_HE[x.kind]}</span>`:''}${isDate(x.date)?`<span class="due">${esc(fmtDay(x.date))}</span>`:''}</div>
 <h3 dir="auto">${esc(x.role||'תפקיד בלי שם')}</h3><p class="co" dir="auto">${esc(x.company)}</p></div>
-<div class="meters">${stageMeter('iv',x.r,x.stage,si,false)}</div><div></div></div>
+<div class="meters">${stageMeter('iv',x.r,x.stage,si,false)}</div>${ivLinks(x)}</div>
 <div class="jb">
 ${line('עדכון אחרון',x.news)}
 ${line('הצעד הבא',x.next)}

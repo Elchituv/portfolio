@@ -302,7 +302,7 @@ const MSG={
 function setErr(e){const m=MSG[e?.code]||['לא הצלחתי לקרוא את הגיליון כרגע. אפשר ללחוץ על רענון ולנסות שוב.'];err={text:m[0],btn:m[1],code:e?.code};render()}
 function renderMsg(){
   const m=$('msg');
-  if(err){m.hidden=false;m.innerHTML=`<p>${esc(err.text)}</p>${err.btn?`<button type="button" id="allow">${esc(err.btn)}</button>`:''}`}
+  if(err){m.hidden=false;m.innerHTML=`${/^(signin_needed|popup_closed|signin_failed)$/.test(err.code||'')?'<img class="msg-logo" src="logo-256.jpg" alt="" width="96" height="96">':''}<p>${esc(err.text)}</p>${err.btn?`<button type="button" id="allow">${esc(err.btn)}</button>`:''}`}
   else if(!D.board){m.hidden=false;m.innerHTML='<p>קורא את הגיליון שלך…</p>'}
   else m.hidden=true;
 }

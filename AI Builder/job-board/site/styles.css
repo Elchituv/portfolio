@@ -213,3 +213,8 @@ button[disabled]{opacity:.45;cursor:not-allowed}
 
 .job .mark{border-radius:99px}
 .job .mark[aria-pressed=true]{background:var(--amber);border-color:var(--amber);color:#1b2340}
+
+.brand{display:flex;align-items:center;gap:16px;min-width:0}
+.logo{width:72px;height:72px;border-radius:16px;flex:none;box-shadow:0 2px 8px rgba(27,35,64,.18)}
+.msg-logo{width:96px;height:96px;border-radius:20px;flex:none}
+@media(max-width:520px){.logo{width:56px;height:56px;border-radius:13px}.brand{gap:12px}.msg-logo{width:72px;height:72px;border-radius:16px}}

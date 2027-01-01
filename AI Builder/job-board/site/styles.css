@@ -214,7 +214,12 @@ button[disabled]{opacity:.45;cursor:not-allowed}
 .job .mark{border-radius:99px}
 .job .mark[aria-pressed=true]{background:var(--amber);border-color:var(--amber);color:#1b2340}
 
-.brand{display:flex;align-items:center;gap:16px;min-width:0}
-.logo{width:72px;height:72px;border-radius:16px;flex:none;box-shadow:0 2px 8px rgba(27,35,64,.18)}
-.msg-logo{width:96px;height:96px;border-radius:20px;flex:none}
-@media(max-width:520px){.logo{width:56px;height:56px;border-radius:13px}.brand{gap:12px}.msg-logo{width:72px;height:72px;border-radius:16px}}
+.hero{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"logo title acts" "logo funnel funnel";gap:14px 32px;align-items:center}
+.hero .logo{grid-area:logo;width:260px;height:260px;border-radius:28px;box-shadow:0 4px 18px rgba(27,35,64,.22);align-self:center}
+.hero .title{grid-area:title;align-self:end}
+.hero .acts{grid-area:acts;align-self:end}
+.hero .funnel{grid-area:funnel;margin:0;align-self:start}
+.msg.signin{flex-direction:column;text-align:center;justify-content:center;padding:24px 18px}
+.msg-logo{width:240px;height:240px;border-radius:26px;box-shadow:0 4px 18px rgba(27,35,64,.22)}
+@media(max-width:860px){.hero{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"logo title" "logo acts" "funnel funnel"}.hero .logo{width:220px;height:220px}.hero .acts{align-self:start}}
+@media(max-width:600px){.band{padding-block:18px}.hero{gap:12px 14px;grid-template-areas:"logo title" "acts acts" "funnel funnel"}.hero .logo{width:176px;height:176px;border-radius:20px}.hero h1{font-size:30px}.hero .sub{font-size:14px}.msg-logo{width:180px;height:180px;border-radius:20px}}

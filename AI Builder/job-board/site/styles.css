@@ -223,3 +223,12 @@ button[disabled]{opacity:.45;cursor:not-allowed}
 .msg-logo{width:240px;height:240px;border-radius:26px;box-shadow:0 4px 18px rgba(27,35,64,.22)}
 @media(max-width:860px){.hero{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"logo title" "logo acts" "funnel funnel"}.hero .logo{width:220px;height:220px}.hero .acts{align-self:start}}
 @media(max-width:600px){.band{padding-block:18px}.hero{gap:12px 14px;grid-template-areas:"logo title" "acts acts" "funnel funnel"}.hero .logo{width:176px;height:176px;border-radius:20px}.hero h1{font-size:30px}.hero .sub{font-size:14px}.msg-logo{width:180px;height:180px;border-radius:20px}}
+
+.prep{display:grid;gap:8px}
+.prep .pd{display:grid;gap:4px;max-width:220px;font-size:14px;color:var(--jmute)}
+.prep .pd select{background:#fff;color:#1d2433}
+.days{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.days li{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--jline);border-radius:10px;padding:8px 10px}
+.days li p{margin:2px 0 0}
+.job .tick{flex:none;width:32px;min-width:32px;min-height:32px;height:32px;padding:0;justify-content:center;border-radius:8px;font-size:16px}
+.job .tick.on{background:var(--green);border-color:var(--green);color:#fff}

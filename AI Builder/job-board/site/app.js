@@ -155,7 +155,7 @@ function interviews(){
   return (D.iv||[]).map(o=>({r:o._r,company:col(o,'Company'),role:col(o,'Role'),applied:col(o,'Applied'),found:col(o,'Found in'),
     stage:col(o,'Stage'),open:col(o,'Open or closed'),news:col(o,'Last news'),next:col(o,'Next step'),prep:col(o,'Interview prep'),
     people:col(o,'People'),fs:col(o,'Failures'),ask:col(o,'Confirm with you'),checked:col(o,'Last checked'),removed:flagged(col(o,'Remove')),
-    id:col(o,'Job ID'),link:col(o,'Job link'),kind:kindOf(col(o,'Kind'),''),date:col(o,'Date'),files:col(o,'Files'),good:col(o,'What went well'),improve:col(o,'What to improve'),plan:col(o,'Action plan'),analysed:col(o,'Analysed on')})).map(x=>({...x,closed:CLOSED.test(x.open)}));
+    id:col(o,'Job ID'),link:col(o,'Job link'),prepDays:num(col(o,'Prep days')),prepDone:col(o,'Prep done'),kind:kindOf(col(o,'Kind'),''),date:col(o,'Date'),files:col(o,'Files'),good:col(o,'What went well'),improve:col(o,'What to improve'),plan:col(o,'Action plan'),analysed:col(o,'Analysed on')})).map(x=>({...x,closed:CLOSED.test(x.open)}));
 }
 function ivLive(){const g=goneKeys();return interviews().filter(x=>!isGone(g,x))
 }
@@ -205,7 +205,7 @@ function studyData(){
   if(s2>0){const p=ix('progress (%)',s2),gp=ix('gap',s2),au=ix('auto progress',s2),ma=ix('manual progress',s2);
     sprints=v.slice(1).map((r,i)=>[r,i+2]).filter(([r])=>Array.isArray(r)&&String(r[s2]??'').trim()&&!/^all$/i.test(String(r[s2]).trim())).map(([r,row])=>({row,name:String(r[s2]??'').trim(),gap:gp>0?String(r[gp]??'').trim():'',prog:p>0?num(r[p]):null,auto:au>0?num(r[au]):null,manual:ma>0&&String(r[ma]??'').trim()?num(r[ma]):null}))}
   else{const seen=new Map();sessions.forEach(x=>{if(x.sprint&&!seen.has(x.sprint))seen.set(x.sprint,{name:x.sprint,gap:x.gap,prog:null})});sprints=[...seen.values()]}
-  return{sessions,sprints:sprints.slice(0,5),s2,c};
+  return{sessions,sprints,s2,c};
 }
 /* a topic = one Study plan key (B, "Sprint 1"); its sprints come from the start of Session (E) */
 function splitSession(t){const m=String(t||'').match(/^(.*?)\s*·\s*([^·]*)$/);return m&&/ספרינט|sprint/i.test(m[1])?{sp:m[1].trim(),when:m[2].trim()}:{sp:'',when:String(t||'').trim()}}
@@ -419,7 +419,7 @@ function renderJob(){
   const j=jobs().find(x=>routeId(x)===String(S.job));
   if(!D.board){el.innerHTML='<p class="empty">קורא…</p>';return}
   if(!j||j.gone){el.innerHTML='<a class="btn back" href="#board">חזרה ללוח</a><p class="empty">'+(j?'המשרה הזו הוסרה מכל הרשימות.':'המשרה הזו כבר לא נמצאת בלוח.')+'</p>';return}
-  const all=peopleFor(j),ppl=all.filter(known),apply=all.find(c=>c.apply)?.apply,cv=tcvFor(j);
+  const all=peopleFor(j),ppl=all.filter(known).sort((a,b)=>contacted(b)-contacted(a)),apply=all.find(c=>c.apply)?.apply,cv=tcvFor(j);
   const [lu,ll]=liJob(j),[cu,cl]=liCo(j.company,j.coli);
   el.innerHTML=`<a class="btn back" href="#board">חזרה ללוח</a>
 <article class="job"><div class="jh"><div><h3 dir="auto">${esc(j.role)}</h3><p class="co" dir="auto">${esc(j.company)}</p><p class="meta"><bdi>${esc(j.loc||'מיקום לא צוין')}</bdi></p></div>
@@ -519,6 +519,32 @@ function ivLinks(x){
   const b=own+aBtn(ad,'המודעה');
   return b?`<div class="links">${b}</div>`:'<div></div>';
 }
+/* the prep plan is one text; a line per day starts "Day N:" (or "יום N:"), and Milestone/Material close it */
+function parsePrep(t){
+  const s=String(t||'').trim();if(!s)return {intro:'',days:[],extra:[]};
+  const parts=s.split(/(?:^|\s|\.|;)\s*(?:Day|יום)\s*(\d{1,2})\s*[:.\-–]\s*/i);
+  const intro=parts[0].trim(),days=[];
+  for(let i=1;i<parts.length;i+=2)days.push({n:Number(parts[i]),text:String(parts[i+1]||'').trim()});
+  const extra=[];
+  if(days.length){const last=days[days.length-1],m=last.text.split(/\s*(?=\b(?:Milestones?|Material|אבן דרך|חומר)\s*:)/i);last.text=m.shift().trim();m.forEach(x=>{const k=x.match(/^([^:]+):\s*(.*)$/s);if(k)extra.push([/^mile|^אבן/i.test(k[1])?'אבן דרך':'חומר',k[2].trim()])})}
+  return {intro,days:days.filter(d=>d.text),extra};
+}
+const prepSet=v=>new Set(String(v||'').split(/[,\s]+/).map(Number).filter(n=>n>0));
+function prepBox(x){
+  if(!x.prep&&!has('iv','Prep days'))return '';
+  const p=parsePrep(x.prep),done=prepSet(x.prepDone),n=p.days.length,canTick=has('iv','Prep done')&&n>0&&!x.closed;
+  const pct=n?Math.round(100*p.days.filter(d=>done.has(d.n)).length/n):0,id=`iv:${x.r}:prep`,b=BUSY[id];
+  const when=k=>{if(!isDate(x.date)||!n)return '';const d=toDate(x.date);d.setDate(d.getDate()-(n-k+1));return FD.format(d)};
+  const pick=has('iv','Prep days')&&!x.closed?`<label class="pd"><span>כמה ימים יש לך להכנה?</span><select data-prepdays="${x.r}"><option value="">${x.prepDays?'':'לבחור'}</option>${[1,2,3,4,5,6,7].map(k=>`<option value="${k}"${x.prepDays===k?' selected':''}>${k===1?'יום אחד':k+' ימים'}</option>`).join('')}</select></label>`:'';
+  const wait=x.prepDays&&n&&x.prepDays!==n?`<p class="small">ביקשת תוכנית ל-${x.prepDays===1?'יום אחד':x.prepDays+' ימים'}. הריצה הבאה תכתוב אותה מחדש.</p>`:x.prepDays&&!n?'<p class="small">הריצה הבאה תכתוב את התוכנית לפי הימים שבחרת.</p>':'';
+  return `<div class="prep"><p class="line"><span>תוכנית הכנה</span><bdi>${p.intro?esc(p.intro):x.prep?'':(pick?'עוד אין תוכנית. אפשר לבחור כמה ימים יש לך, והריצה הבאה תכתוב אותה.':'')}</bdi></p>
+${pick}${wait}
+${n&&has('iv','Prep done')?meter(`התקדמות בהכנה: ${p.days.filter(d=>done.has(d.n)).length} מתוך ${n} ימים`,pct):''}
+${n?`<ol class="days">${p.days.map(d=>`<li>${canTick?`<button type="button" class="tick${done.has(d.n)?' on':''}" data-act="prep" data-r="${x.r}" data-d="${d.n}" aria-pressed="${done.has(d.n)}"${b==='busy'?' disabled':''} aria-label="סימון: סיימתי את יום ${d.n}">${done.has(d.n)?'✓':''}</button>`:''}<div><b>יום ${d.n}${when(d.n)?` · ${when(d.n)}`:''}</b><p dir="auto">${esc(d.text)}</p></div></li>`).join('')}</ol>`:x.prep&&!p.intro?'':''}
+${!n&&x.prep&&p.intro===''?`<p dir="auto">${esc(x.prep)}</p>`:''}
+${p.extra.map(([k,v])=>line(k,v)).join('')}
+${busyNote(id)}</div>`;
+}
 function ivFiles(x){return String(x.files||'').split(/\n+/).map(t=>t.trim()).filter(https)}
 function ivReview(x){
   const f=ivFiles(x),wait=/תמלול|transcript/i.test(x.analysed||'');
@@ -565,7 +591,8 @@ ${line('עדכון אחרון',x.news)}
 ${line('הצעד הבא',x.next)}
 ${x.ask?`<p class="ask"><span>שאלה אליך</span><bdi>${esc(x.ask)}</bdi></p>`:''}
 ${ivReview(x)}
-${dlist([['מתי ואיך הגשת',x.applied],['איפה נמצאה',x.found],['תוכנית הכנה לראיון',x.prep],['אנשים',x.people],['מה עבד ומה לשנות',x.fs],['נבדק לאחרונה',fmt(x.checked)]])}
+${prepBox(x)}
+${dlist([['מתי ואיך הגשת',x.applied],['איפה נמצאה',x.found],['אנשים',x.people],['מה עבד ומה לשנות',x.fs],['נבדק לאחרונה',fmt(x.checked)]])}
 ${canRm?removeArea(id,x.removed,'להסיר את התהליך מהלשונית? הוא יימחק לגמרי בריצה הבאה.','סומן להסרה. הוא יימחק בריצה הבאה.','הסרה','הסרה'):''}
 </div></article>`}).join(''):'<p class="empty">עוד אין ראיונות. משרה שמתקדמת אחרי ״נשלח״ תופיע כאן.</p>';
 }
@@ -687,8 +714,9 @@ function renderStudy(){
     $('sessionList').innerHTML=cur.subs.map(g=>`<h3 class="subh" dir="auto">${esc(g.name||'מפגשים')}</h3>${g.ss.map(x=>sessionCard(x,M,t)).join('')}`).join('')||'<p class="empty">עוד אין מפגשים בנושא הזה.</p>';
     return;
   }
-  $('sprintList').innerHTML=T.map(x=>topicCard(x,false)).join('');
-  const names=new Set(T.map(x=>x.name));
+  const main=T.slice(0,5),late=T.slice(5);
+  $('sprintList').innerHTML=main.map(x=>topicCard(x,false)).join('')+(late.length?`<article class="card later"><p class="small">נושאים שכמעט סיימת</p>${late.map(x=>`<p><a href="#study-${esc(x.route)}" dir="auto">${esc(x.gap||x.name)}</a> · ${Math.round(x.pct)}%</p>`).join('')}</article>`:'');
+  const names=new Set(main.map(x=>x.name));
   const inPlan=sessions.filter(x=>!names.size||names.has(x.sprint));
   const open=inPlan.filter(x=>!isDone(x.status));
   const next=open.filter(x=>!isDate(x.date)||x.date.slice(0,10)>=t).slice(0,6);
@@ -1100,6 +1128,14 @@ document.addEventListener('click',async e=>{
     if(await act(id,'board',r,[['Gap in the job',t]],t?'הפער במשרה נשמר':'הפער במשרה נמחק',[['Gap in the job',j.gapjob]])){delete S.drafts[id];save();render()}
     return;
   }
+  if(a==='prep'){
+    const r=Number(b.dataset.r),d=Number(b.dataset.d),x=interviews().find(y=>y.r===r);if(!x)return;
+    const p=parsePrep(x.prep),set=prepSet(x.prepDone);if(set.has(d))set.delete(d);else set.add(d);
+    const list=[...set].filter(k=>p.days.some(y=>y.n===k)).sort((a,b)=>a-b),pct=p.days.length?Math.round(100*list.length/p.days.length):0;
+    const pairs=[['Prep done',list.join(',')]],undo=[['Prep done',x.prepDone]];
+    if(has('iv','Prep progress')){pairs.push(['Prep progress (%)',pct]);undo.push(['Prep progress (%)',''])}
+    act(`iv:${r}:prep`,'iv',r,pairs,set.has(d)?`יום ${d} סומן: ${pct}% מההכנה`:`הסימון של יום ${d} בוטל`,undo);return;
+  }
   if(a==='ask'){BUSY[b.dataset.id]='confirm';render();return}
   if(a==='showrm'){S.showRm=!S.showRm;save();renderBoard();return}
   if(a==='rmwhy'){
@@ -1215,6 +1251,12 @@ document.addEventListener('change',e=>{
   if(t instanceof HTMLInputElement&&t.dataset.upfile){PENDING[t.dataset.upfile]=[...(t.files||[])];delete BUSY['up:'+t.dataset.upfile+':err'];renderIv();return}
   if(!(t instanceof HTMLSelectElement))return;
   if(t.dataset.dsel){S.drafts[t.dataset.dsel]=t.value;if(/:kind$/.test(t.dataset.dsel))delete S.drafts[t.dataset.dsel.replace(/:kind$/,':stage')];save();render();return}
+  if(t.dataset.prepdays){
+    const r=Number(t.dataset.prepdays),x=interviews().find(y=>y.r===r),v=t.value?Number(t.value):'';if(!x)return;
+    const pairs=[['Prep days',v]],undo=[['Prep days',x.prepDays??'']];
+    if(has('iv','Prep done')&&x.prepDone){pairs.push(['Prep done','']);undo.push(['Prep done',x.prepDone])}
+    act(`iv:${r}:prep`,'iv',r,pairs,v?`נשמר: ${v===1?'יום אחד':v+' ימים'} להכנה. הריצה הבאה תכתוב את התוכנית`:'הבחירה בוטלה',undo);return;
+  }
   if(t.dataset.stkind){
     const r=Number(t.dataset.stkind),x=stageList().find(y=>y.r===r);if(!x)return;
     const v=t.value||(kindOf('',x.he)?'none':'');

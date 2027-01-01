@@ -14,7 +14,7 @@ const DEF_STAGES=[['Not sent','לא נשלח',''],['Sent','נשלח',''],['Phone
 const KEEP_STAGES=['not sent','sent'];
 const KIND_HE={interview:'ראיון',test:'מבחן'};
 const VERDICT=[[/^ready|^מוכן/i,'מוכן לשליחה','ok'],[/no change|אין צורך/i,'אין צורך בשינוי','ok'],[/needs your|צריך את/i,'צריך את התשובה שלך','hot'],[/don.?t send|לא לשלוח/i,'לא לשלוח','hot'],[/not tailored|לא הותאם/i,'לא הותאם',''],[/cv to build|ממתין לבנייה/i,'ממתין לבנייה','']];
-const PARTIAL=/^\s*partial fit/i;
+const PARTIAL=/^\s*partial fit/i,MISSING=/^\s*עוד חסר\s*[:：\-–]?\s*/;
 const RM_WHY={inactive:['Remove: inactive','משרה לא פעילה'],nofit:['Remove: not a fit','משרה לא מתאימה']};
 function rmLabel(v){if(/^remove:\s*inactive/i.test(v))return 'משרה לא פעילה';if(/^remove:\s*not a fit/i.test(v))return 'משרה לא מתאימה';if(/^partial fit/i.test(v)){const t=String(v).replace(/^partial fit\s*:?\s*/i,'');return 'מתאימה חלקית'+(t?': '+t:'')}return 'הוסרה'}
 const NOCHANGE=/no change|אין צורך/i,DONTSEND=/don.?t send|לא לשלוח/i,CLOSED=/closed|סגור/i,READY=/^ready|^מוכן|no change|אין צורך/i;
@@ -368,7 +368,7 @@ function strip(j){
   return `<article class="job${j.closed||j.removed?' dim':''}">
 <div class="jh">
  <div>
-  <div class="tags">${j.pri!=null?`<span class="pri">#${esc(j.pri)}</span>`:''}${j.removed?`<span class="chip hot">${esc(rmLabel(j.rm))}</span>`:''}${j.closed?`<span class="chip">נסגרה</span>`:''}${isDue(j)?`<span class="due">מעקב: ${esc(fmt(j.follow))}</span>`:''}</div>
+  <div class="tags">${j.pri!=null?`<span class="pri">#${esc(j.pri)}</span>`:''}${j.removed?`<span class="chip hot">${esc(rmLabel(j.rm))}</span>`:''}${j.closed?`<span class="chip">נסגרה</span>`:''}${isDue(j)?`<span class="due">מעקב: ${esc(fmt(j.follow))}</span>`:''}${MISSING.test(j.next)&&!j.removed?'<span class="chip hot">עוד בהכנה</span>':''}</div>
   <h3 dir="auto">${esc(j.role||'תפקיד בלי שם')}</h3>
   <p class="co" dir="auto">${esc(j.company)}</p>
   <p class="meta"><bdi>${esc(j.loc||'מיקום לא צוין')}</bdi>${j.lvl&&j.lvl!=='לא צוין'?` · ${esc(j.lvl)}`:''}</p>
@@ -381,7 +381,7 @@ function strip(j){
 </div>
 <div class="jb">
  ${j.close?line('סיבת הסגירה',j.close):''}
- ${line('הצעד הבא',j.next)}
+ ${MISSING.test(j.next)?`<p class="ask"><span>עוד חסר</span><bdi>${esc(j.next.replace(MISSING,'').trim())}</bdi></p>`:line('הצעד הבא',j.next)}
  ${line('מה לבדוק',j.gap)}
  ${gapJob(j)}
  ${cv?cvBox(j,cv):cvReq(j,true)}
@@ -526,7 +526,7 @@ function parsePrep(t){
   const intro=parts[0].trim(),days=[];
   for(let i=1;i<parts.length;i+=2)days.push({n:Number(parts[i]),text:String(parts[i+1]||'').trim()});
   const extra=[];
-  if(days.length){const last=days[days.length-1],m=last.text.split(/\s*(?=\b(?:Milestones?|Material|אבן דרך|חומר)\s*:)/i);last.text=m.shift().trim();m.forEach(x=>{const k=x.match(/^([^:]+):\s*(.*)$/s);if(k)extra.push([/^mile|^אבן/i.test(k[1])?'אבן דרך':'חומר',k[2].trim()])})}
+  if(days.length){const last=days[days.length-1],m=last.text.split(/\s+(?=(?:Milestones?|Material|אבן דרך|חומר)\s*:)/i);last.text=m.shift().trim();m.forEach(x=>{const k=x.match(/^([^:]+):\s*(.*)$/s);if(k)extra.push([/^mile|^אבן/i.test(k[1])?'אבן דרך':'חומר',k[2].trim()])})}
   return {intro,days:days.filter(d=>d.text),extra};
 }
 const prepSet=v=>new Set(String(v||'').split(/[,\s]+/).map(Number).filter(n=>n>0));
@@ -535,7 +535,7 @@ function prepBox(x){
   const p=parsePrep(x.prep),done=prepSet(x.prepDone),n=p.days.length,canTick=has('iv','Prep done')&&n>0&&!x.closed;
   const pct=n?Math.round(100*p.days.filter(d=>done.has(d.n)).length/n):0,id=`iv:${x.r}:prep`,b=BUSY[id];
   const when=k=>{if(!isDate(x.date)||!n)return '';const d=toDate(x.date);d.setDate(d.getDate()-(n-k+1));return FD.format(d)};
-  const pick=has('iv','Prep days')&&!x.closed?`<label class="pd"><span>כמה ימים יש לך להכנה?</span><select data-prepdays="${x.r}"><option value="">${x.prepDays?'':'לבחור'}</option>${[1,2,3,4,5,6,7].map(k=>`<option value="${k}"${x.prepDays===k?' selected':''}>${k===1?'יום אחד':k+' ימים'}</option>`).join('')}</select></label>`:'';
+  const pick=has('iv','Prep days')&&!x.closed?`<label class="pd"><span>כמה ימים יש לך להכנה?</span><select data-prepdays="${x.r}">${x.prepDays||n?'':'<option value="">לבחור</option>'}${[1,2,3,4,5,6,7].map(k=>`<option value="${k}"${(x.prepDays??n)===k?' selected':''}>${k===1?'יום אחד':k+' ימים'}</option>`).join('')}</select></label>`:'';
   const wait=x.prepDays&&n&&x.prepDays!==n?`<p class="small">ביקשת תוכנית ל-${x.prepDays===1?'יום אחד':x.prepDays+' ימים'}. הריצה הבאה תכתוב אותה מחדש.</p>`:x.prepDays&&!n?'<p class="small">הריצה הבאה תכתוב את התוכנית לפי הימים שבחרת.</p>':'';
   return `<div class="prep"><p class="line"><span>תוכנית הכנה</span><bdi>${p.intro?esc(p.intro):x.prep?'':(pick?'עוד אין תוכנית. אפשר לבחור כמה ימים יש לך, והריצה הבאה תכתוב אותה.':'')}</bdi></p>
 ${pick}${wait}

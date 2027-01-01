@@ -232,3 +232,4 @@ button[disabled]{opacity:.45;cursor:not-allowed}
 .days li p{margin:2px 0 0}
 .job .tick{flex:none;width:32px;min-width:32px;min-height:32px;height:32px;padding:0;justify-content:center;border-radius:8px;font-size:16px}
 .job .tick.on{background:var(--green);border-color:var(--green);color:#fff}
+.prep .line bdi{white-space:pre-line}
